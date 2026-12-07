@@ -1,0 +1,74 @@
+# Local dev topology: Streamlit + FastAPI + FastMCP + Postgres + Qdrant. Secrets come from .env (never committed).
+name: devpilot
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: devpilot, POSTGRES_PASSWORD: devpilot, POSTGRES_DB: devpilot }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devpilot -d devpilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes: [qdrantdata:/qdrant/storage]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: .
+    command: ["bash", "scripts/start_backend.sh", "api"]
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://devpilot:devpilot@postgres:5432/devpilot
+      QDRANT_URL: http://qdrant:6333
+      MCP_SERVER_URL: http://mcp:8001/mcp
+      RUN_MIGRATIONS: "1"
+    ports: ["8000:8000"]
+    volumes: [clones:/data/clones, models:/opt/fastembed_cache]
+    depends_on:
+      postgres: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+  mcp:
+    build: .
+    command: ["bash", "scripts/start_backend.sh", "mcp"]
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://devpilot:devpilot@postgres:5432/devpilot
+      QDRANT_URL: http://qdrant:6333
+      MCP_HOST: 0.0.0.0
+    expose: ["8001"]
+    volumes: [models:/opt/fastembed_cache]
+    depends_on:
+      postgres: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+  frontend:
+    build: .
+    command: ["streamlit", "run", "frontend/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]
+    environment:
+      BACKEND_URL: http://backend:8000
+      FRONTEND_AUTH_MODE: ${FRONTEND_AUTH_MODE:-dev}
+    ports: ["8501:8501"]
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8501/_stcore/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes: { pgdata: {}, qdrantdata: {}, clones: {}, models: {} }

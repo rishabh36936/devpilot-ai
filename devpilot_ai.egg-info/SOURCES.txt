@@ -1,0 +1,6 @@
+pyproject.toml
+devpilot_ai.egg-info/PKG-INFO
+devpilot_ai.egg-info/SOURCES.txt
+devpilot_ai.egg-info/dependency_links.txt
+devpilot_ai.egg-info/requires.txt
+devpilot_ai.egg-info/top_level.txt

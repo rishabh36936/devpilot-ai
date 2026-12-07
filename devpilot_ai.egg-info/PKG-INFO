@@ -1,0 +1,35 @@
+Metadata-Version: 2.4
+Name: devpilot-ai
+Version: 0.1.0
+Summary: DevPilot AI: enterprise engineering intelligence platform
+Requires-Python: >=3.12
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi==0.165.2
+Requires-Dist: uvicorn[standard]==0.56.0
+Requires-Dist: pydantic==2.14.4
+Requires-Dist: pydantic-settings==2.16.4
+Requires-Dist: sqlalchemy[asyncio]==2.1.10
+Requires-Dist: alembic==1.20.1
+Requires-Dist: asyncpg==0.32.0
+Requires-Dist: aiosqlite==0.22.1
+Requires-Dist: langgraph==1.2.25
+Requires-Dist: langchain-core==1.9.2
+Requires-Dist: langchain-mcp-adapters==0.3.2
+Requires-Dist: fastmcp==3.4.13
+Requires-Dist: qdrant-client==1.20.0
+Requires-Dist: fastembed==0.9.1
+Requires-Dist: rank-bm25==0.2.2
+Requires-Dist: httpx==0.29.0
+Requires-Dist: streamlit==1.68.0
+Requires-Dist: plotly==7.2.0
+Requires-Dist: authlib==1.9.11
+Requires-Dist: pyjwt[crypto]==2.15.1
+Requires-Dist: argon2-cffi==25.1.0
+Requires-Dist: tenacity==9.2.1
+Requires-Dist: structlog==26.1.0
+Requires-Dist: pathspec==1.1.1
+Provides-Extra: dev
+Requires-Dist: pytest==9.2.0; extra == "dev"
+Requires-Dist: pytest-asyncio==1.5.0; extra == "dev"
+Requires-Dist: ruff==0.17.6; extra == "dev"
+Requires-Dist: mypy==2.4.1; extra == "dev"

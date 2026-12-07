@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.db
+.qdrant_data/
+.clones/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.fastembed_cache/
+*.log
+node_modules/
