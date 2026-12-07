@@ -372,6 +372,16 @@ class GitHubClient:
             text = "[... truncated, showing tail ...]\n" + text[-max_bytes:]
         return text
 
+    async def post_issue_comment(self, full_name: str, number: int, body: str) -> str:
+        """WRITE. Only reachable through the approval-gated MCP tool (ENABLE_WRITE_TOOLS + approved approval)."""
+        o, n = parse_repo_full_name(full_name)
+        r = await self._client.post(
+            f"/repos/{o}/{n}/issues/{int(number)}/comments", json={"body": body}, headers=self._headers()
+        )
+        if r.status_code >= 400:
+            raise GitHubError(f"GitHub rejected the comment ({r.status_code}): {_msg(r)}")
+        return str(r.json().get("html_url", ""))
+
     async def aclose(self) -> None:
         await self._client.aclose()
 

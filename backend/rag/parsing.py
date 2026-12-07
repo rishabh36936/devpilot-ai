@@ -102,6 +102,25 @@ def _line_of(src: str, idx: int) -> int:
     return src.count("\n", 0, idx) + 1
 
 
+def _residue_chunks(path: str, lang: str, lines: list[str], covered: list[tuple[int, int]]) -> list[Chunk]:
+    """Module-level code NOT inside a symbol, as one chunk per CONTIGUOUS run (so line ranges are truthful)."""
+    out: list[Chunk] = []
+    run: list[int] = []
+
+    def flush() -> None:
+        if run and "".join(lines[i - 1] for i in run).strip():
+            out.extend(_mk(path, lang, "module", "<module>", lines, run[0], run[-1]))
+        run.clear()
+
+    for i in range(1, len(lines) + 1):
+        if any(a <= i <= b for a, b in covered):
+            flush()
+        else:
+            run.append(i)
+    flush()
+    return out
+
+
 # ------------------------------------------------------------------ Python
 def parse_python(path: str, src: str) -> ParsedFile:
     pf = ParsedFile(path, "python")
@@ -145,16 +164,7 @@ def parse_python(path: str, src: str) -> ParsedFile:
                 pf.symbols.append(Symbol(qn, "method", ms, me, sig(m)))
                 pf.chunks += _mk(path, "python", "method", qn, lines, ms, me)
             covered.append((s, e))
-    # module-level residue (constants, top-level code, docstring)
-    rest = [i for i in range(1, len(lines) + 1) if not any(a <= i <= b for a, b in covered)]
-    if rest:
-        block = [lines[i - 1] for i in rest]
-        if "".join(block).strip():
-            pf.chunks += (
-                _window(block, rest[0], Chunk("", path, "python", "module", "<module>", 0, 0))
-                if len("\n".join(block)) > MAX_CHARS
-                else [Chunk("\n".join(block), path, "python", "module", "<module>", rest[0], rest[-1])]
-            )
+    pf.chunks += _residue_chunks(path, "python", lines, covered)
     return pf
 
 
@@ -250,15 +260,7 @@ def _brace_lang(path: str, src: str, lang: str) -> ParsedFile:
                 pf.symbols.append(Symbol(m.group(1), "function", s, e, lines[s - 1].strip()[:200]))
                 pf.chunks += _mk(path, lang, "function", m.group(1), lines, s, e)
                 covered.append((s, e))
-    rest = [i for i in range(1, len(lines) + 1) if not any(a <= i <= b for a, b in covered)]
-    block = [lines[i - 1] for i in rest]
-    if "".join(block).strip():
-        base = Chunk("", path, lang, "module", "<module>", rest[0], rest[-1])
-        pf.chunks += (
-            _window(block, rest[0], base)
-            if len("\n".join(block)) > MAX_CHARS
-            else [Chunk("\n".join(block), path, lang, "module", "<module>", rest[0], rest[-1])]
-        )
+    pf.chunks += _residue_chunks(path, lang, lines, covered)
     if not pf.chunks:
         pf.chunks = parse_text(path, src, lang).chunks
     return pf

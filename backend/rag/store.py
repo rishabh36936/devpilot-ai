@@ -160,6 +160,18 @@ class VectorStore:
         )
         return [r for r in recs if r.payload and r.payload.get("symbol") in names]
 
+    async def chunks_for_path(self, repo: str, branch: str, path: str, limit: int = 200) -> list[dict[str, Any]]:
+        await self.ensure()
+        flt = models.Filter(
+            must=[
+                models.FieldCondition(key="repo", match=models.MatchValue(value=repo)),
+                models.FieldCondition(key="branch", match=models.MatchValue(value=branch)),
+                models.FieldCondition(key="path", match=models.MatchValue(value=path)),
+            ]
+        )
+        recs, _ = await self.client.scroll(self.collection, scroll_filter=flt, limit=limit, with_payload=True)
+        return sorted((r.payload or {} for r in recs), key=lambda p: p.get("start_line", 0))
+
     async def count(self, flt: Filters | None = None) -> int:
         await self.ensure()
         return (

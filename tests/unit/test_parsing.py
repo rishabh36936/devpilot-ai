@@ -131,3 +131,12 @@ def test_filters():
     assert (
         not ok("package-lock.json") and not ok("a.min.js") and not ok("big.py", 400_000) and not ok("target/Foo.java")
     )
+
+
+def test_module_residue_chunks_have_truthful_contiguous_ranges():
+    src = "import os\nA = 1\n\ndef f():\n    return 2\n\nB = 3\nC = 4\n"
+    pf = parse_file("m.py", "python", src)
+    mods = [c for c in pf.chunks if c.chunk_type == "module"]
+    assert [(c.start_line, c.end_line) for c in mods] == [(1, 3), (6, 8)]
+    f = next(c for c in pf.chunks if c.symbol == "f")
+    assert not any(m.start_line <= f.start_line and f.end_line <= m.end_line for m in mods)
