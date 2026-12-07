@@ -18,8 +18,8 @@ os.environ.update(
         "DATABASE_URL": f"sqlite+aiosqlite:///{_TMP}/test.db",
         "QDRANT_URL": "",
         "QDRANT_LOCAL_PATH": f"{_TMP}/qdrant",
-        "OPENROUTER_API_KEY": "",
-        "GITHUB_TOKEN": "",
+        "OPENROUTER_API_KEY": os.environ.get("LIVE_OPENROUTER_KEY", ""),
+        "GITHUB_TOKEN": os.environ.get("LIVE_GITHUB_TOKEN", ""),
         "ADMIN_EMAILS": "admin@example.com",
         "RATE_LIMIT_PER_MINUTE": "10000",
     }
@@ -56,3 +56,17 @@ async def login(client: httpx.AsyncClient, email: str, role: str = "DEVELOPER") 
 @pytest.fixture
 def login_as():
     return login
+
+
+@pytest_asyncio.fixture
+async def container(app):
+    """Fresh service container per test (real clients unless a test swaps them)."""
+    from backend.services.container import Container, set_container
+
+    c = Container(get_settings())
+    set_container(c)
+    yield c
+    for obj in (c._github, c._store, c._llm):
+        if obj is not None:
+            await obj.aclose()
+    set_container(None)

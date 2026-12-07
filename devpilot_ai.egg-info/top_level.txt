@@ -1,1 +1,3 @@
-
+backend
+frontend
+mcp_server

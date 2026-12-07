@@ -1,0 +1,214 @@
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Query
+from sqlalchemy import func, select
+
+from backend.api.deps import DB, Admin, Developer, Viewer
+from backend.core.errors import NotFound, ValidationFailed
+from backend.core.safety import safe_repo_path, validate_ref
+from backend.models.tables import IndexedFile, IndexRun, Repository
+from backend.rag.filters import detect_language
+from backend.rag.parsing import parse_file
+from backend.rag.store import Filters
+from backend.repositories.users import audit
+from backend.schemas.repos import ConnectIn, FileOut, GrantIn, IndexIn, IndexRunOut, IndexStatusOut, RepoOut, TreeOut
+from backend.services import indexing
+from backend.services import repos as repo_svc
+from backend.services.container import get_container
+
+router = APIRouter(prefix="/repos", tags=["repos"])
+
+
+@router.get("/github", response_model=list[dict[str, Any]])
+async def list_github_repos(_: Developer) -> list[dict[str, Any]]:
+    """Repos visible to the configured GitHub token (for the connect picker)."""
+    return await get_container().github.list_repositories()
+
+
+@router.post("/connect", response_model=RepoOut)
+async def connect(body: ConnectIn, user: Developer, db: DB) -> Repository:
+    return await repo_svc.connect_repo(db, user, body.full_name)
+
+
+@router.get("", response_model=list[RepoOut])
+async def my_repos(user: Viewer, db: DB) -> list[Repository]:
+    return await repo_svc.accessible_repos(db, user)
+
+
+@router.post("/{owner}/{name}/access", status_code=204)
+async def grant(owner: str, name: str, body: GrantIn, admin: Admin, db: DB) -> None:
+    await repo_svc.grant_access(db, admin, f"{owner}/{name}", body.email)
+
+
+@router.delete("/{owner}/{name}/access", status_code=204)
+async def revoke(owner: str, name: str, body: GrantIn, admin: Admin, db: DB) -> None:
+    await repo_svc.revoke_access(db, admin, f"{owner}/{name}", body.email)
+
+
+@router.get("/{owner}/{name}/branches", response_model=list[dict[str, Any]])
+async def branches(owner: str, name: str, user: Viewer, db: DB) -> list[dict[str, Any]]:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    return await get_container().github.get_branches(repo.full_name)
+
+
+@router.get("/{owner}/{name}/metadata", response_model=dict[str, Any])
+async def metadata(owner: str, name: str, user: Viewer, db: DB) -> dict[str, Any]:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    return await get_container().github.get_repository(repo.full_name)
+
+
+@router.get("/{owner}/{name}/tree", response_model=TreeOut)
+async def tree(owner: str, name: str, user: Viewer, db: DB, ref: str = Query(...), path: str = "") -> dict[str, Any]:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    return await get_container().github.get_tree(repo.full_name, validate_ref(ref), path=path)
+
+
+@router.get("/{owner}/{name}/file", response_model=FileOut)
+async def read_file(
+    owner: str, name: str, user: Viewer, db: DB, path: str = Query(...), ref: str = Query(...)
+) -> FileOut:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    f = await get_container().github.read_file(repo.full_name, safe_repo_path(path), validate_ref(ref))
+    lang = detect_language(f["path"])
+    syms: list[dict[str, Any]] = []
+    imps: list[str] = []
+    if f["content"] and lang:
+        pf = parse_file(f["path"], lang, f["content"])
+        syms = [
+            {
+                "name": s.name,
+                "kind": s.kind,
+                "start_line": s.start_line,
+                "end_line": s.end_line,
+                "signature": s.signature,
+            }
+            for s in pf.symbols[:300]
+        ]
+        imps = pf.imports[:200]
+    from backend.core.secrets_scan import redact
+
+    return FileOut(
+        path=f["path"],
+        sha=f["sha"],
+        size=f["size"],
+        content=redact(f["content"]),
+        skipped=f["skipped"],
+        language=lang,
+        symbols=syms,
+        imports=imps,
+    )
+
+
+@router.post("/{owner}/{name}/index", response_model=IndexRunOut, status_code=202)
+async def start_index(owner: str, name: str, body: IndexIn, user: Developer, db: DB) -> IndexRun:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    branch = body.branch or repo.default_branch
+    validate_ref(branch)
+    running = (
+        (
+            await db.execute(
+                select(IndexRun).where(
+                    IndexRun.repo_id == repo.id, IndexRun.branch == branch, IndexRun.status == "running"
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if running is not None:
+        raise ValidationFailed("an index run for this branch is already in progress", detail={"run_id": running.id})
+    await audit(db, action="index.start", user=user, resource=f"{repo.full_name}@{branch}", detail={"mode": body.mode})
+    await db.commit()
+    run_id = await indexing.start_index(get_container(), repo.id, branch, user.id, mode=body.mode)
+    return (await db.execute(select(IndexRun).where(IndexRun.id == run_id))).scalar_one()
+
+
+@router.get("/{owner}/{name}/index-runs", response_model=list[IndexRunOut])
+async def index_runs(owner: str, name: str, user: Viewer, db: DB) -> list[IndexRun]:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    return list(
+        (
+            await db.execute(
+                select(IndexRun).where(IndexRun.repo_id == repo.id).order_by(IndexRun.created_at.desc()).limit(20)
+            )
+        ).scalars()
+    )
+
+
+@router.get("/{owner}/{name}/index-status", response_model=IndexStatusOut)
+async def index_status(owner: str, name: str, user: Viewer, db: DB, branch: str = "") -> IndexStatusOut:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    branch = branch or repo.default_branch
+    validate_ref(branch)
+    last = (
+        (
+            await db.execute(
+                select(IndexRun)
+                .where(IndexRun.repo_id == repo.id, IndexRun.branch == branch, IndexRun.status == "done")
+                .order_by(IndexRun.created_at.desc())
+            )
+        )
+        .scalars()
+        .first()
+    )
+    files = (
+        await db.execute(
+            select(func.count(), func.coalesce(func.sum(IndexedFile.chunk_count), 0)).where(
+                IndexedFile.repo_id == repo.id, IndexedFile.branch == branch
+            )
+        )
+    ).one()
+    head = ""
+    try:
+        head = await get_container().github.resolve_ref(repo.full_name, branch)
+    except Exception:  # noqa: S110  (status must still render when GitHub is unreachable)
+        pass
+    return IndexStatusOut(
+        branch=branch,
+        indexed_commit=last.commit_sha if last else "",
+        head_commit=head,
+        stale=bool(last and head and last.commit_sha != head),
+        files=int(files[0]),
+        chunks=int(files[1]),
+        last_run=IndexRunOut.model_validate(last) if last else None,
+    )
+
+
+@router.get("/{owner}/{name}/indexed-files", response_model=list[dict[str, Any]])
+async def indexed_files(owner: str, name: str, user: Viewer, db: DB, branch: str = "") -> list[dict[str, Any]]:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    rows = (
+        await db.execute(
+            select(IndexedFile)
+            .where(IndexedFile.repo_id == repo.id, IndexedFile.branch == (branch or repo.default_branch))
+            .order_by(IndexedFile.path)
+            .limit(5000)
+        )
+    ).scalars()
+    return [
+        {
+            "path": r.path,
+            "language": r.language,
+            "chunks": r.chunk_count,
+            "size": r.size,
+            "commit_sha": r.commit_sha,
+            "symbols": r.symbols[:50],
+            "imports": r.imports[:30],
+        }
+        for r in rows
+    ]
+
+
+@router.delete("/{owner}/{name}/index", status_code=204)
+async def delete_index(owner: str, name: str, user: Admin, db: DB) -> None:
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    await get_container().store.delete_repo(repo.full_name)
+    from sqlalchemy import delete as sa_delete
+
+    await db.execute(sa_delete(IndexedFile).where(IndexedFile.repo_id == repo.id))
+    await audit(db, action="index.delete", user=user, resource=repo.full_name)
+
+
+_ = (NotFound, Filters)

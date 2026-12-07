@@ -28,6 +28,8 @@ Requires-Dist: argon2-cffi==25.1.0
 Requires-Dist: tenacity==9.2.1
 Requires-Dist: structlog==26.1.0
 Requires-Dist: pathspec==1.1.1
+Requires-Dist: defusedxml==0.7.1
+Requires-Dist: pyyaml>=6.0.2
 Provides-Extra: dev
 Requires-Dist: pytest==9.2.0; extra == "dev"
 Requires-Dist: pytest-asyncio==1.5.0; extra == "dev"
