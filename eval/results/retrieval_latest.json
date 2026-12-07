@@ -1,0 +1,826 @@
+[
+  {
+    "mode": "vector",
+    "rewrite": false,
+    "n": 16,
+    "precision@k": 0.59,
+    "recall@k": 0.962,
+    "mrr": 0.962,
+    "hit_rate": 1.0,
+    "evidence_gate_accuracy": 0.938,
+    "latency_ms_p50": 45,
+    "latency_ms_max": 406,
+    "cases": [
+      {
+        "id": "q01",
+        "files": [
+          "src/itsdangerous/exc.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "tests/test_itsdangerous/test_serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q02",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q03",
+        "files": [
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/serializer.py",
+          "docs/serializer.rst"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q04",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/exc.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q05",
+        "files": [
+          "tests/test_itsdangerous/test_serializer.py",
+          "src/itsdangerous/serializer.py",
+          "docs/concepts.rst",
+          "docs/serializer.rst",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q06",
+        "files": [
+          "src/itsdangerous/encoding.py",
+          "src/itsdangerous/encoding.py",
+          "src/itsdangerous/url_safe.py",
+          "tests/test_itsdangerous/test_encoding.py",
+          "docs/encoding.rst"
+        ],
+        "evidence_ok": false,
+        "answerable": true
+      },
+      {
+        "id": "q07",
+        "files": [
+          "src/itsdangerous/exc.py",
+          "src/itsdangerous/exc.py",
+          "src/itsdangerous/exc.py",
+          "src/itsdangerous/exc.py",
+          "tests/test_itsdangerous/test_serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q08",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "tests/test_itsdangerous/test_signer.py",
+          "tests/test_itsdangerous/test_signer.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q09",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/url_safe.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q10",
+        "files": [
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q11",
+        "files": [
+          "src/itsdangerous/_json.py",
+          "src/itsdangerous/_json.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/_json.py",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q12",
+        "files": [
+          "CHANGES.rst",
+          "CHANGES.rst",
+          ".github/workflows/publish.yaml",
+          "CHANGES.rst",
+          "pyproject.toml"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q13",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q14",
+        "files": [
+          ".github/workflows/publish.yaml",
+          ".github/workflows/publish.yaml",
+          ".github/workflows/publish.yaml",
+          ".github/workflows/tests.yaml",
+          ".github/ISSUE_TEMPLATE/config.yml"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q15",
+        "files": [
+          "src/itsdangerous/url_safe.py",
+          ".github/workflows/pre-commit.yaml",
+          ".pre-commit-config.yaml",
+          "src/itsdangerous/_json.py",
+          "CHANGES.rst"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q16",
+        "files": [
+          ".github/workflows/lock.yaml",
+          ".github/workflows/lock.yaml",
+          ".github/workflows/pre-commit.yaml",
+          ".github/workflows/pre-commit.yaml",
+          ".github/workflows/publish.yaml"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      }
+    ]
+  },
+  {
+    "mode": "bm25",
+    "rewrite": false,
+    "n": 16,
+    "precision@k": 0.538,
+    "recall@k": 0.846,
+    "mrr": 0.785,
+    "hit_rate": 0.923,
+    "evidence_gate_accuracy": 0.938,
+    "latency_ms_p50": 33,
+    "latency_ms_max": 329,
+    "cases": [
+      {
+        "id": "q01",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q02",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q03",
+        "files": [
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q04",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q05",
+        "files": [
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q06",
+        "files": [
+          "src/itsdangerous/encoding.py",
+          "src/itsdangerous/encoding.py",
+          "docs/encoding.rst",
+          "src/itsdangerous/signer.py",
+          "tests/test_itsdangerous/test_encoding.py"
+        ],
+        "evidence_ok": false,
+        "answerable": true
+      },
+      {
+        "id": "q07",
+        "files": [
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/timed.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q08",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q09",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/serializer.py",
+          "docs/serializer.rst",
+          "src/itsdangerous/serializer.py",
+          "tests/test_itsdangerous/test_serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q10",
+        "files": [
+          "docs/serializer.rst",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "src/itsdangerous/url_safe.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q11",
+        "files": [
+          "CHANGES.rst",
+          "CHANGES.rst",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/_json.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q12",
+        "files": [
+          ".github/ISSUE_TEMPLATE/bug-report.md",
+          "CHANGES.rst",
+          "CHANGES.rst",
+          "CHANGES.rst",
+          "CHANGES.rst"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q13",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q14",
+        "files": [
+          "docs/concepts.rst",
+          "docs/concepts.rst",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/serializer.py",
+          "docs/concepts.rst"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q15",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "tests/test_itsdangerous/test_signer.py",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q16",
+        "files": [
+          ".devcontainer/on-create-command.sh",
+          "docs/concepts.rst",
+          ".devcontainer/devcontainer.json",
+          "LICENSE.txt",
+          "docs/url_safe.rst"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      }
+    ]
+  },
+  {
+    "mode": "hybrid",
+    "rewrite": false,
+    "n": 16,
+    "precision@k": 0.679,
+    "recall@k": 0.923,
+    "mrr": 1.0,
+    "hit_rate": 1.0,
+    "evidence_gate_accuracy": 0.938,
+    "latency_ms_p50": 74,
+    "latency_ms_max": 124,
+    "cases": [
+      {
+        "id": "q01",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q02",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q03",
+        "files": [
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "docs/serializer.rst"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q04",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q05",
+        "files": [
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/serializer.py",
+          "docs/concepts.rst",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q06",
+        "files": [
+          "src/itsdangerous/encoding.py",
+          "src/itsdangerous/encoding.py",
+          "docs/encoding.rst",
+          "tests/test_itsdangerous/test_encoding.py",
+          "tests/test_itsdangerous/test_encoding.py"
+        ],
+        "evidence_ok": false,
+        "answerable": true
+      },
+      {
+        "id": "q07",
+        "files": [
+          "src/itsdangerous/exc.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/exc.py",
+          "src/itsdangerous/exc.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q08",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "tests/test_itsdangerous/test_signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q09",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/serializer.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q10",
+        "files": [
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q11",
+        "files": [
+          "src/itsdangerous/_json.py",
+          "src/itsdangerous/_json.py",
+          "src/itsdangerous/_json.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q12",
+        "files": [
+          "CHANGES.rst",
+          "CHANGES.rst",
+          "CHANGES.rst",
+          "CHANGES.rst",
+          ".github/workflows/tests.yaml"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q13",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q14",
+        "files": [
+          ".github/workflows/publish.yaml",
+          "src/itsdangerous/serializer.py",
+          ".github/workflows/pre-commit.yaml",
+          "CHANGES.rst",
+          "CHANGES.rst"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q15",
+        "files": [
+          "CHANGES.rst",
+          "pyproject.toml",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q16",
+        "files": [
+          ".github/workflows/lock.yaml",
+          ".github/workflows/lock.yaml",
+          ".github/workflows/pre-commit.yaml",
+          ".github/workflows/pre-commit.yaml",
+          ".devcontainer/on-create-command.sh"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      }
+    ]
+  },
+  {
+    "mode": "hybrid_rerank",
+    "rewrite": false,
+    "n": 16,
+    "precision@k": 0.641,
+    "recall@k": 0.962,
+    "mrr": 0.885,
+    "hit_rate": 1.0,
+    "evidence_gate_accuracy": 1.0,
+    "latency_ms_p50": 1093,
+    "latency_ms_max": 1443,
+    "cases": [
+      {
+        "id": "q01",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "tests/test_itsdangerous/test_timed.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "src/itsdangerous/exc.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q02",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q03",
+        "files": [
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "src/itsdangerous/url_safe.py",
+          "docs/url_safe.rst"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q04",
+        "files": [
+          "docs/timed.rst",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q05",
+        "files": [
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/serializer.py",
+          "tests/test_itsdangerous/test_serializer.py",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q06",
+        "files": [
+          "src/itsdangerous/encoding.py",
+          "src/itsdangerous/encoding.py",
+          "src/itsdangerous/encoding.py",
+          "docs/encoding.rst",
+          "tests/test_itsdangerous/test_encoding.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q07",
+        "files": [
+          "docs/exceptions.rst",
+          "src/itsdangerous/exc.py",
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/exc.py",
+          "tests/test_itsdangerous/test_serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q08",
+        "files": [
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/signer.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q09",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/serializer.py",
+          "docs/serializer.rst",
+          "src/itsdangerous/url_safe.py",
+          "tests/test_itsdangerous/test_serializer.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q10",
+        "files": [
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py",
+          "tests/test_itsdangerous/test_url_safe.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q11",
+        "files": [
+          "docs/serializer.rst",
+          "src/itsdangerous/_json.py",
+          "CHANGES.rst",
+          "src/itsdangerous/_json.py",
+          "src/itsdangerous/_json.py"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q12",
+        "files": [
+          "CHANGES.rst",
+          "CHANGES.rst",
+          "CHANGES.rst",
+          "pyproject.toml",
+          ".github/workflows/tests.yaml"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q13",
+        "files": [
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "src/itsdangerous/timed.py",
+          "docs/timed.rst"
+        ],
+        "evidence_ok": true,
+        "answerable": true
+      },
+      {
+        "id": "q14",
+        "files": [
+          "src/itsdangerous/serializer.py",
+          ".github/workflows/pre-commit.yaml",
+          "CHANGES.rst",
+          ".github/workflows/publish.yaml",
+          "CHANGES.rst"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q15",
+        "files": [
+          "src/itsdangerous/serializer.py",
+          "src/itsdangerous/signer.py",
+          ".github/workflows/lock.yaml",
+          "src/itsdangerous/serializer.py",
+          ".github/workflows/pre-commit.yaml"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      },
+      {
+        "id": "q16",
+        "files": [
+          ".github/workflows/lock.yaml",
+          ".github/workflows/pre-commit.yaml",
+          ".github/workflows/pre-commit.yaml",
+          "src/itsdangerous/serializer.py",
+          ".devcontainer/devcontainer.json"
+        ],
+        "evidence_ok": false,
+        "answerable": false
+      }
+    ]
+  }
+]

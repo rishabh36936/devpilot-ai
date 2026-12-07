@@ -143,6 +143,23 @@ class VectorStore:
         )
         return r.points
 
+    async def find_symbols(self, names: list[str], flt: Filters, limit: int = 10) -> list[models.Record]:
+        """Exact symbol-name lookup (qualified `Class.method`, bare `Class`, or `method` suffix)."""
+        await self.ensure()
+        if not names:
+            return []
+        base = flt.to_qdrant()
+        must = list(base.must) if base and base.must else []  # type: ignore[arg-type]
+        recs, _ = await self.client.scroll(
+            self.collection,
+            scroll_filter=models.Filter(
+                must=must, should=[models.FieldCondition(key="symbol", match=models.MatchAny(any=names))]
+            ),
+            limit=limit,
+            with_payload=True,
+        )
+        return [r for r in recs if r.payload and r.payload.get("symbol") in names]
+
     async def count(self, flt: Filters | None = None) -> int:
         await self.ensure()
         return (

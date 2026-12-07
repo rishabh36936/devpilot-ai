@@ -1,0 +1,16 @@
+{"id":"q01","question":"Which exception is raised when a signed value has expired?","expected_files":["src/itsdangerous/exc.py","src/itsdangerous/timed.py"],"key_facts":["SignatureExpired"],"answerable":true}
+{"id":"q02","question":"How does HMACAlgorithm compute a signature and which digest does it use by default?","expected_files":["src/itsdangerous/signer.py"],"key_facts":["hmac","sha1"],"answerable":true}
+{"id":"q03","question":"Where is the URL-safe serializer compressing the payload with zlib?","expected_files":["src/itsdangerous/url_safe.py"],"key_facts":["zlib"],"answerable":true}
+{"id":"q04","question":"What does the TimestampSigner do when unsigning with max_age?","expected_files":["src/itsdangerous/timed.py"],"key_facts":["max_age","SignatureExpired"],"answerable":true}
+{"id":"q05","question":"What is the default salt used by Serializer?","expected_files":["src/itsdangerous/serializer.py"],"key_facts":["itsdangerous"],"answerable":true}
+{"id":"q06","question":"How are base64 strings encoded and decoded without padding?","expected_files":["src/itsdangerous/encoding.py"],"key_facts":["base64_encode","base64_decode"],"answerable":true}
+{"id":"q07","question":"What exception hierarchy does BadSignature belong to?","expected_files":["src/itsdangerous/exc.py"],"key_facts":["BadData","BadSignature"],"answerable":true}
+{"id":"q08","question":"Which class provides a signing algorithm that does no signing at all?","expected_files":["src/itsdangerous/signer.py"],"key_facts":["NoneAlgorithm"],"answerable":true}
+{"id":"q09","question":"How do I use TimedSerializer loads_unsafe?","expected_files":["src/itsdangerous/timed.py","docs/timed.rst"],"key_facts":["loads_unsafe"],"answerable":true}
+{"id":"q10","question":"Show the tests that verify the URL safe serializer behaviour","expected_files":["tests/test_itsdangerous/test_url_safe.py"],"key_facts":["URLSafe"],"answerable":true}
+{"id":"q11","question":"How is JSON serialized compactly in this library?","expected_files":["src/itsdangerous/_json.py"],"key_facts":["separators"],"answerable":true}
+{"id":"q12","question":"What does the changelog say about dropping Python versions?","expected_files":["CHANGES.rst"],"key_facts":["Python"],"answerable":true}
+{"id":"q13","question":"How do I convert a timestamp back to a datetime with TimestampSigner?","expected_files":["src/itsdangerous/timed.py"],"key_facts":["timestamp_to_datetime"],"answerable":true}
+{"id":"q14","question":"How is the Kubernetes deployment configured and which Helm chart values are used?","expected_files":[],"key_facts":[],"answerable":false}
+{"id":"q15","question":"Where is the Stripe payment webhook handler implemented?","expected_files":[],"key_facts":[],"answerable":false}
+{"id":"q16","question":"Explain the PostgreSQL connection pool settings for this service","expected_files":[],"key_facts":[],"answerable":false}

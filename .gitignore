@@ -14,3 +14,4 @@ __pycache__/
 .fastembed_cache/
 *.log
 node_modules/
+.devpilot_dev/
