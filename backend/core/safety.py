@@ -31,6 +31,27 @@ def safe_repo_path(path: str) -> str:
     return norm
 
 
+def normalize_repo_ref(ref: str) -> str:
+    """Accept 'owner/name', 'https://github.com/owner/name[.git|/tree/...]' or 'github.com/owner/name'.
+
+    Only github.com is accepted (no SSRF surface: the value is reduced to owner/name, never fetched as a URL).
+    """
+    import re
+    from urllib.parse import urlparse
+
+    ref = ref.strip()
+    if re.match(r"^(https?://|github\.com/|www\.github\.com/)", ref, re.I):
+        u = urlparse(ref if "://" in ref else "https://" + ref)
+        if (u.hostname or "").lower() not in {"github.com", "www.github.com"} or u.username or u.port:
+            raise ValidationFailed("only github.com repositories are supported")
+        parts = [x for x in u.path.split("/") if x]
+        if len(parts) < 2:
+            raise ValidationFailed("URL must look like https://github.com/owner/name")
+        ref = f"{parts[0]}/{parts[1].removesuffix('.git')}"
+    parse_repo_full_name(ref)
+    return ref
+
+
 def parse_repo_full_name(full_name: str) -> tuple[str, str]:
     import re
 

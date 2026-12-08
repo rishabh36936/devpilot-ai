@@ -20,6 +20,7 @@ from backend.core.config import Settings
 from backend.core.errors import UpstreamError
 from backend.core.tokens import mint_context_token
 from backend.observability.logging import get_logger, trace_id_var
+from backend.observability.tracing import span
 
 log = get_logger("mcp-client")
 
@@ -94,9 +95,10 @@ class Toolbox:
         if self._fails.get(name, 0) >= self.max_fails:
             return ToolResult(name, False, None, f"circuit open for '{name}' after repeated failures")
         try:
-            raw = await asyncio.wait_for(
-                self.tools[name].ainvoke(args), timeout=timeout_s or self.settings.mcp_timeout_s
-            )
+            with span("mcp.tool_call", tool=name):
+                raw = await asyncio.wait_for(
+                    self.tools[name].ainvoke(args), timeout=timeout_s or self.settings.mcp_timeout_s
+                )
         except Exception as e:
             self._fails[name] = self._fails.get(name, 0) + 1
             msg = str(e)

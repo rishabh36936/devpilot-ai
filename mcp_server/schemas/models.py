@@ -64,6 +64,7 @@ class FileContent(M):
     content: str
     skipped: str = ""
     language: str = ""
+    commit_sha: str = ""
     start_line: int = 1
     end_line: int = 0
     untrusted: bool = True

@@ -21,7 +21,7 @@ from backend.rag.store import path_prefixes, point_id
 from backend.services.container import Container
 
 log = get_logger("indexing")
-BATCH_FILES = 24
+BATCH_FILES = 48
 
 
 def embed_text(repo: str, path: str, symbol: str, ctype: str, text: str) -> str:
@@ -40,6 +40,20 @@ async def start_index(c: Container, repo_id: str, branch: str, user_id: str, *, 
     c.index_tasks[run_id] = task
     task.add_done_callback(lambda _t: c.index_tasks.pop(run_id, None))
     return run_id
+
+
+async def fail_orphaned_runs() -> int:
+    """Runs left 'running' by a previous process (restart/crash) can never finish; mark them failed."""
+    async with session_scope() as db:
+        rows = (await db.execute(select(IndexRun).where(IndexRun.status == "running"))).scalars().all()
+        for r in rows:
+            r.status, r.error, r.finished_at = "failed", "interrupted by server restart; re-run indexing", utcnow()
+        from backend.models.tables import AgentRun
+
+        stale = (await db.execute(select(AgentRun).where(AgentRun.status == "running"))).scalars().all()
+        for a in stale:
+            a.status = "failed"
+        return len(rows) + len(stale)
 
 
 async def _run_guarded(c: Container, run_id: str) -> None:
@@ -122,7 +136,7 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
                 )
             )
 
-    sem = asyncio.Semaphore(8)
+    sem = asyncio.Semaphore(16)
 
     async def fetch(p: str) -> tuple[str, str | None]:
         async with sem:
@@ -133,8 +147,16 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
                 return p, None
 
     files_indexed = chunks_added = redacted_files = 0
+
+    def fetch_batch(i: int) -> asyncio.Task[list[tuple[str, str | None]]]:
+        return asyncio.ensure_future(asyncio.gather(*(fetch(p) for p in todo[i : i + BATCH_FILES])))  # type: ignore[arg-type]
+
+    nxt = fetch_batch(0) if todo else None
     for i in range(0, len(todo), BATCH_FILES):
-        batch = await asyncio.gather(*(fetch(p) for p in todo[i : i + BATCH_FILES]))
+        assert nxt is not None
+        batch = await nxt
+        # prefetch the next batch from GitHub while this one is parsed/embedded/upserted
+        nxt = fetch_batch(i + BATCH_FILES) if i + BATCH_FILES < len(todo) else None
         ids: list[str] = []
         payloads: list[dict[str, Any]] = []
         texts: list[str] = []
@@ -184,8 +206,9 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
                 )
             )
         if texts:
-            dense = await c.dense.embed_documents(texts)
-            sparse = await c.sparse.encode_documents(sparse_texts)
+            dense, sparse = await asyncio.gather(
+                c.dense.embed_documents(texts), c.sparse.encode_documents(sparse_texts)
+            )
             await c.store.upsert(ids, dense, sparse, payloads)
         async with session_scope() as db:
             for fr in file_rows:

@@ -11,10 +11,12 @@ import jwt
 from jwt import PyJWKClient
 
 from backend.core.config import Settings
-from backend.core.errors import AuthenticationError
+from backend.core.errors import AuthenticationError, PermissionDenied
 
 DEV_ISSUER = "devpilot-dev-auth"
 CTX_ISSUER = "devpilot-internal"
+OTP_ISSUER = "devpilot-otp"
+ADMIN_ISSUER = "devpilot-admin"
 
 
 @dataclass
@@ -71,6 +73,8 @@ async def verify_oidc_token(token: str, settings: Settings) -> Identity:
     email = str(claims.get("email", "")).lower()
     if not email or claims.get("email_verified") is False:
         raise AuthenticationError("verified email claim required")
+    if not settings.oidc_email_allowed(email):
+        raise PermissionDenied("this Google account is not allowed to use DevPilot AI")
     return Identity(claims["iss"], claims["sub"], email, claims.get("name", ""), claims.get("picture", ""))
 
 
@@ -106,7 +110,76 @@ def verify_dev_token(token: str, settings: Settings) -> Identity:
     return Identity(DEV_ISSUER, claims["sub"], claims["email"], claims.get("name", ""))
 
 
+def mint_otp_token(settings: Settings, *, email: str) -> str:
+    now = int(time.time())
+    return jwt.encode(
+        {
+            "iss": OTP_ISSUER,
+            "sub": f"otp:{email}",
+            "email": email,
+            "name": email,
+            "iat": now,
+            "exp": now + settings.otp_session_ttl_s,
+        },
+        settings.otp_secret,
+        algorithm="HS256",
+    )
+
+
+def verify_otp_token(token: str, settings: Settings) -> Identity:
+    try:
+        claims = jwt.decode(
+            token,
+            settings.otp_secret,
+            algorithms=["HS256"],
+            issuer=OTP_ISSUER,
+            options={"require": ["exp", "sub", "email"]},
+        )
+    except jwt.PyJWTError as e:
+        raise AuthenticationError("invalid or expired session") from e
+    return Identity(OTP_ISSUER, claims["sub"], claims["email"], claims.get("name", ""))
+
+
+def mint_admin_token(settings: Settings, *, username: str, ttl_s: int = 8 * 3600) -> str:
+    now = int(time.time())
+    return jwt.encode(
+        {"iss": ADMIN_ISSUER, "sub": f"admin:{username}", "username": username, "iat": now, "exp": now + ttl_s},
+        settings.signing_key,
+        algorithm="HS256",
+    )
+
+
+def verify_admin_token(token: str, settings: Settings) -> Identity:
+    if not settings.admin_username:
+        raise AuthenticationError("admin login is not enabled")
+    try:
+        c = jwt.decode(
+            token,
+            settings.signing_key,
+            algorithms=["HS256"],
+            issuer=ADMIN_ISSUER,
+            options={"require": ["exp", "sub", "username"]},
+        )
+    except jwt.PyJWTError as e:
+        raise AuthenticationError("invalid or expired admin session") from e
+    if c["username"] != settings.admin_username:  # username changed/removed since the token was issued
+        raise AuthenticationError("invalid or expired admin session")
+    return Identity(ADMIN_ISSUER, c["sub"], admin_email(c["username"]), c["username"])
+
+
+def admin_email(username: str) -> str:
+    return f"{username.lower()}@admin.local"
+
+
 async def verify_bearer(token: str, settings: Settings) -> Identity:
+    try:  # route by (untrusted) issuer hint only; each verifier fully validates signature, issuer and expiry itself
+        hint = jwt.decode(token, options={"verify_signature": False}).get("iss")
+    except jwt.PyJWTError:
+        hint = None
+    if hint == ADMIN_ISSUER:
+        return verify_admin_token(token, settings)
+    if settings.auth_mode == "otp":
+        return verify_otp_token(token, settings)
     if settings.auth_mode == "dev":
         return verify_dev_token(token, settings)
     return await verify_oidc_token(token, settings)

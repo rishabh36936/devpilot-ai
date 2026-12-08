@@ -145,6 +145,15 @@ class ApiClient:
     def dev_login(self, email: str, role: str) -> dict:
         return self.request("POST", "/auth/dev-login", json_body={"email": email, "role": role})
 
+    def admin_login(self, username: str, password: str) -> dict:
+        return self.request("POST", "/auth/admin-login", json_body={"username": username, "password": password})
+
+    def otp_request(self, email: str) -> dict:
+        return self.request("POST", "/auth/otp/request", json_body={"email": email})
+
+    def otp_verify(self, email: str, code: str) -> dict:
+        return self.request("POST", "/auth/otp/verify", json_body={"email": email, "code": code})
+
     # -- identity / admin ------------------------------------------------------------
     def me(self) -> dict:
         return self.request("GET", "/me")
@@ -157,3 +166,146 @@ class ApiClient:
 
     def audit_log(self, limit: int = 200) -> list[dict]:
         return self.request("GET", "/admin/audit", params={"limit": limit})
+
+    # -- repositories ----------------------------------------------------------------
+    def list_repos(self) -> list[dict]:
+        return self.request("GET", "/repos")
+
+    def github_repos(self) -> list[dict]:
+        return self.request("GET", "/repos/github", timeout=60)
+
+    def connect_repo(self, full_name: str) -> dict:
+        return self.request("POST", "/repos/connect", json_body={"full_name": full_name}, timeout=60)
+
+    def branches(self, repo: str) -> list[dict]:
+        return self.request("GET", f"/repos/{repo}/branches")
+
+    def tree(self, repo: str, ref: str, path: str = "") -> dict:
+        return self.request("GET", f"/repos/{repo}/tree", params={"ref": ref, "path": path}, timeout=60)
+
+    def read_file(self, repo: str, path: str, ref: str) -> dict:
+        return self.request("GET", f"/repos/{repo}/file", params={"path": path, "ref": ref})
+
+    def start_index(self, repo: str, branch: str, mode: str = "incremental") -> dict:
+        return self.request("POST", f"/repos/{repo}/index", json_body={"branch": branch, "mode": mode})
+
+    def index_status(self, repo: str, branch: str) -> dict:
+        return self.request("GET", f"/repos/{repo}/index-status", params={"branch": branch})
+
+    def index_runs(self, repo: str) -> list[dict]:
+        return self.request("GET", f"/repos/{repo}/index-runs")
+
+    def indexed_files(self, repo: str, branch: str) -> list[dict]:
+        return self.request("GET", f"/repos/{repo}/indexed-files", params={"branch": branch})
+
+    def graph(
+        self, repo: str, branch: str, *, level: str = "file", max_nodes: int = 150, include_tests: bool = True
+    ) -> dict:
+        return self.request(
+            "GET",
+            f"/repos/{repo}/graph",
+            params={"branch": branch, "level": level, "max_nodes": max_nodes, "include_tests": include_tests},
+            timeout=60,
+        )
+
+    def grant_access(self, repo: str, email: str) -> None:
+        self.request("POST", f"/repos/{repo}/access", json_body={"email": email})
+
+    def revoke_access(self, repo: str, email: str) -> None:
+        self.request("DELETE", f"/repos/{repo}/access", json_body={"email": email})
+
+    # -- RAG ------------------------------------------------------------------------------
+    def rag_search(self, repo: str, branch: str, query: str, mode: str, top_k: int = 6, rewrite: bool = False) -> dict:
+        return self.request(
+            "POST",
+            "/rag/search",
+            json_body={
+                "repo": repo,
+                "branch": branch,
+                "query": query,
+                "mode": mode,
+                "top_k": top_k,
+                "rewrite": rewrite,
+            },
+            timeout=90,
+        )
+
+    def rag_stats(self) -> dict:
+        return self.request("GET", "/rag/stats")
+
+    # -- overview / ops -------------------------------------------------------------------
+    def overview(self) -> dict:
+        return self.request("GET", "/overview")
+
+    def usage_summary(self, days: int = 14, scope: str = "me") -> dict:
+        return self.request("GET", "/usage/summary", params={"days": days, "scope": scope})
+
+    def mcp_health(self) -> dict:
+        return self.request("GET", "/mcp/health")
+
+    def mcp_tools(self) -> list[dict]:
+        return self.request("GET", "/mcp/tools", timeout=60)
+
+    def mcp_call(self, repo: str, tool: str, arguments: dict) -> dict:
+        return self.request(
+            "POST", "/mcp/call", json_body={"repo": repo, "tool": tool, "arguments": arguments}, timeout=120
+        )
+
+    # -- conversations / memory -------------------------------------------------------------
+    def conversations(self) -> list[dict]:
+        return self.request("GET", "/chat/conversations")
+
+    def conversation(self, cid: str) -> dict:
+        return self.request("GET", f"/chat/conversations/{cid}")
+
+    def rename_conversation(self, cid: str, title: str) -> dict:
+        return self.request("PATCH", f"/chat/conversations/{cid}", json_body={"title": title})
+
+    def delete_conversation(self, cid: str) -> None:
+        self.request("DELETE", f"/chat/conversations/{cid}")
+
+    def delete_all_conversations(self) -> None:
+        self.request("DELETE", "/chat/conversations")
+
+    def memories(self, repo: str = "", kind: str = "") -> list[dict]:
+        return self.request("GET", "/memory", params={"repo": repo, "kind": kind})
+
+    def add_preference(self, title: str, content: str, repo: str = "") -> dict:
+        return self.request("POST", "/memory", json_body={"title": title, "content": content, "repo": repo})
+
+    def delete_memory(self, mid: str) -> None:
+        self.request("DELETE", f"/memory/{mid}")
+
+    def delete_all_memory(self) -> None:
+        self.request("DELETE", "/memory")
+
+    def chat_stream(self, body: dict) -> Iterator[StreamItem]:
+        return self.stream("/chat/stream", body)
+
+    # -- approvals ------------------------------------------------------------------------
+    def approvals(self) -> list[dict]:
+        return self.request("GET", "/approvals")
+
+    def approve(self, aid: str) -> dict:
+        return self.request("POST", f"/approvals/{aid}/approve")
+
+    def reject(self, aid: str) -> dict:
+        return self.request("POST", f"/approvals/{aid}/reject")
+
+    def execute_approval(self, aid: str) -> dict:
+        return self.request("POST", f"/approvals/{aid}/execute", timeout=60)
+
+    # -- CI/CD ----------------------------------------------------------------------------
+    def ci_runs(self, repo: str, branch: str = "", status: str = "", limit: int = 30) -> list[dict]:
+        return self.request(
+            "GET", f"/ci/{repo}/runs", params={"branch": branch, "status": status, "limit": limit}, timeout=60
+        )
+
+    def ci_run(self, repo: str, run_id: int) -> dict:
+        return self.request("GET", f"/ci/{repo}/runs/{run_id}", timeout=60)
+
+    def incidents(self, repo: str) -> list[dict]:
+        return self.request("GET", f"/ci/{repo}/incidents")
+
+    def admin_runs(self) -> list[dict]:
+        return self.request("GET", "/admin/runs")

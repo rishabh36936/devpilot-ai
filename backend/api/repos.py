@@ -201,6 +201,36 @@ async def indexed_files(owner: str, name: str, user: Viewer, db: DB, branch: str
     ]
 
 
+@router.get("/{owner}/{name}/graph", response_model=dict[str, Any])
+async def dependency_graph(
+    owner: str,
+    name: str,
+    user: Viewer,
+    db: DB,
+    branch: str = "",
+    level: str = Query("file", pattern="^(file|package)$"),
+    max_nodes: int = Query(150, ge=10, le=500),
+    include_tests: bool = True,
+) -> dict[str, Any]:
+    """File- or package-level dependency graph derived from the index (no extra GitHub calls)."""
+    from backend.services.codegraph import build_graph
+
+    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    rows = (
+        (
+            await db.execute(
+                select(IndexedFile).where(
+                    IndexedFile.repo_id == repo.id, IndexedFile.branch == (branch or repo.default_branch)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    files = [{"path": r.path, "language": r.language, "symbols": r.symbols, "imports": r.imports} for r in rows]
+    return {"repo": repo.full_name, **build_graph(files, level=level, max_nodes=max_nodes, include_tests=include_tests)}
+
+
 @router.delete("/{owner}/{name}/index", status_code=204)
 async def delete_index(owner: str, name: str, user: Admin, db: DB) -> None:
     repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")

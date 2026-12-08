@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,6 +19,7 @@ async def _usage_sink(rec: UsageRecord) -> None:
     from backend.database.session import session_scope
     from backend.models.tables import LLMUsage
     from backend.observability.context import current_user_id
+    from backend.observability.logging import trace_id_var
 
     async with session_scope() as db:
         db.add(
@@ -30,6 +32,7 @@ async def _usage_sink(rec: UsageRecord) -> None:
                 latency_ms=rec.latency_ms,
                 ok=rec.ok,
                 retries=rec.retries,
+                trace_id=trace_id_var.get(),
             )
         )
 
@@ -45,6 +48,40 @@ class Container:
     _store: VectorStore | None = None
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     index_tasks: dict[str, asyncio.Task[Any]] = field(default_factory=dict)
+    _checkpointer: Any = None
+    _cp_stack: AsyncExitStack | None = None
+
+    async def checkpointer(self) -> Any:
+        """LangGraph checkpoint saver: PostgreSQL in production, SQLite file in dev, in-memory in tests."""
+        async with self._lock:
+            if self._checkpointer is not None:
+                return self._checkpointer
+            url = self.settings.database_url
+            stack = AsyncExitStack()
+            cp: Any
+            try:
+                if url.startswith("postgresql"):
+                    from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+                    conn = url.replace("postgresql+asyncpg://", "postgresql://").replace(
+                        "postgresql+psycopg://", "postgresql://"
+                    )
+                    cp = await stack.enter_async_context(AsyncPostgresSaver.from_conn_string(conn))
+                    await cp.setup()
+                elif url.startswith("sqlite") and self.settings.devpilot_env != "test":
+                    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+                    path = url.split("///", 1)[-1] + ".checkpoints"
+                    cp = await stack.enter_async_context(AsyncSqliteSaver.from_conn_string(path))
+                else:
+                    from langgraph.checkpoint.memory import InMemorySaver
+
+                    cp = InMemorySaver()
+            except Exception:
+                await stack.aclose()
+                raise
+            self._checkpointer, self._cp_stack = cp, stack
+            return cp
 
     @property
     def llm(self) -> LLMProvider:
@@ -115,6 +152,11 @@ async def shutdown_container() -> None:
         return
     for t in _container.index_tasks.values():
         t.cancel()
+    if _container._cp_stack is not None:
+        try:
+            await _container._cp_stack.aclose()
+        except Exception:  # noqa: S110
+            pass
     for obj in (_container._llm, _container._github, _container._store):
         if obj is not None:
             try:

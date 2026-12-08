@@ -1,0 +1,6 @@
+# Streamlit Community Cloud installs this file (entrypoint directory first). Frontend only: NO backend/AI dependencies.
+streamlit==1.68.0
+httpx==0.29.0
+plotly==7.2.0
+authlib==1.9.11
+pandas>=2.2

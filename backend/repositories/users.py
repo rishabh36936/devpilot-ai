@@ -9,12 +9,16 @@ from backend.database.base import utcnow
 from backend.models.tables import AuditLog, User
 
 
-async def upsert_user(db: AsyncSession, ident: Identity, settings: Settings, *, dev_role: str | None = None) -> User:
+async def upsert_user(
+    db: AsyncSession, ident: Identity, settings: Settings, *, dev_role: str | None = None, force_role: str | None = None
+) -> User:
     u = (
         await db.execute(select(User).where(User.issuer == ident.issuer, User.subject == ident.subject))
     ).scalar_one_or_none()
     if u is None:
-        if ident.email in settings.admin_email_set:
+        if force_role:
+            role = force_role
+        elif ident.email in settings.admin_email_set:
             role = "ADMIN"
         elif dev_role and settings.auth_mode == "dev":
             role = dev_role
@@ -28,7 +32,11 @@ async def upsert_user(db: AsyncSession, ident: Identity, settings: Settings, *, 
             u.role = "ADMIN"
         elif dev_role and settings.auth_mode == "dev":  # dev login may switch roles to test RBAC
             u.role = dev_role
-    u.last_login_at = utcnow()
+    if force_role:
+        u.role = force_role
+    now = utcnow()
+    if u.last_login_at is None or (now - u.last_login_at.replace(tzinfo=now.tzinfo)).total_seconds() > 300:
+        u.last_login_at = now  # throttled: avoid a write on every authenticated request
     await db.flush()
     return u
 

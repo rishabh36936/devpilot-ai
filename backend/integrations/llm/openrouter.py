@@ -31,6 +31,7 @@ from backend.integrations.llm.base import (
     UsageSink,
 )
 from backend.observability.logging import get_logger
+from backend.observability.tracing import span
 
 log = get_logger("llm")
 
@@ -90,6 +91,7 @@ class OpenRouterProvider:
         self.usage_sink = usage_sink
         self.breaker = CircuitBreaker()
         self.backoff_base_s = backoff_base_s
+        self._tool_retry_at = 0.0
         self._native_retry_at = 0.0  # skip native json_schema path until this monotonic time
         self._client = client or httpx.AsyncClient(
             base_url=settings.openrouter_base_url,
@@ -112,7 +114,10 @@ class OpenRouterProvider:
         }
 
     def _chain(self, model: str | None) -> list[str]:
-        chain = [model or self.s.llm_model, *self.s.fallback_models]
+        if model and model == self.s.llm_fast_model:  # fast tier: its own fallbacks first, then the standard chain
+            chain = [model, *self.s.fast_fallback_models, self.s.llm_model, *self.s.fallback_models]
+        else:
+            chain = [model or self.s.llm_model, *self.s.fallback_models]
         seen: set[str] = set()
         return [m for m in chain if m not in seen and not seen.add(m)]  # type: ignore[func-returns-value]
 
@@ -136,6 +141,10 @@ class OpenRouterProvider:
         if tools:
             p["tools"] = tools
             p["tool_choice"] = "auto"
+        if model == self.s.llm_fast_model and self.s.llm_fast_reasoning_off:
+            p["reasoning"] = {"enabled": False}  # fast tier: no hidden thinking tokens (≈3x quicker, far fewer tokens)
+        elif self.s.llm_reasoning_effort:
+            p["reasoning"] = {"effort": self.s.llm_reasoning_effort}
         if extra:
             p.update(extra)
         return p
@@ -145,6 +154,17 @@ class OpenRouterProvider:
         await asyncio.sleep(min(delay, 20.0) + random.uniform(0, 0.25 * self.backoff_base_s))  # noqa: S311
 
     async def _record(self, model: str, purpose: str, usage: Usage, t0: float, ok: bool, retries: int) -> None:
+        with span(
+            "llm.call",
+            model=model,
+            purpose=purpose,
+            ok=ok,
+            retries=retries,
+            latency_ms=int((time.monotonic() - t0) * 1000),
+            tokens_in=usage.prompt_tokens,
+            tokens_out=usage.completion_tokens,
+        ):
+            pass  # summary span (names/timings/token counts only; never prompts)
         log.info(
             "llm_call",
             model=model,
@@ -172,14 +192,19 @@ class OpenRouterProvider:
                 log.warning("usage_sink_failed", error=str(e))
 
     # -- one model, with retries -----------------------------------------------------
-    async def _post_once(self, payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    async def _post_once(self, payload: dict[str, Any], timeout_s: float | None = None) -> tuple[dict[str, Any], int]:
         """POST with retry/backoff for ONE model. Returns (json, attempts)."""
         model = payload["model"]
         last: _ModelFailure | None = None
         for attempt in range(self.s.llm_max_retries):
             retry_after: float | None = None
             try:
-                r = await self._client.post("/chat/completions", json=payload, headers=self._headers())
+                r = await self._client.post(
+                    "/chat/completions",
+                    json=payload,
+                    headers=self._headers(),
+                    timeout=timeout_s or httpx.USE_CLIENT_DEFAULT,
+                )
                 body: Any = r.json() if r.content else {}
                 if r.status_code == 200 and isinstance(body, dict) and "error" not in body and body.get("choices"):
                     return body, attempt + 1
@@ -199,6 +224,10 @@ class OpenRouterProvider:
                 last = _ModelFailure(502, f"invalid JSON from provider: {e}", skip_model=False)
             if last.skip_model or (last.status not in RETRYABLE and last.status != 599):
                 raise last
+            if (
+                last.status == 599 and attempt >= 1
+            ):  # a model that times out twice is stuck: fail over instead of burning minutes
+                raise last
             log.warning("llm_retry", model=model, attempt=attempt + 1, status=last.status, error=last.args[0])
             if attempt + 1 < self.s.llm_max_retries:
                 await self._sleep(attempt, retry_after)
@@ -216,6 +245,7 @@ class OpenRouterProvider:
         max_tokens: int | None = None,
         purpose: str = "chat",
         _extra: dict[str, Any] | None = None,
+        timeout_s: float | None = None,
     ) -> LLMResponse:
         errors: list[str] = []
         t0 = time.monotonic()
@@ -234,6 +264,23 @@ class OpenRouterProvider:
                 continue
             self.breaker.success(m)
             resp = self._parse(body, m, attempts)
+            chain = self._chain(model)
+            if not resp.content.strip() and not resp.tool_calls and resp.finish_reason == "length" and m != chain[-1]:
+                # Reasoning model burned the whole budget thinking: try the next model rather than wait on a retry.
+                log.warning("llm_empty_length_next_model", model=m)
+                errors.append(f"{m}: empty (reasoning exhausted budget)")
+                continue
+            if not resp.content.strip() and not resp.tool_calls and resp.finish_reason == "length":
+                # Reasoning model spent the whole budget thinking. Retry once with a bigger budget rather than return nothing.
+                bigger = min(4096, (max_tokens or self.s.llm_max_tokens) * 3)
+                log.warning("llm_empty_length_retry", model=m, max_tokens=bigger)
+                try:
+                    body2, att2 = await self._post_once(
+                        self._payload(m, messages, tools, temperature, bigger, False, _extra), timeout_s
+                    )
+                    resp = self._parse(body2, m, attempts + att2)
+                except _ModelFailure as e:
+                    log.warning("llm_empty_length_retry_failed", model=m, error=str(e)[:120])
             await self._record(resp.model, purpose, resp.usage, t0, True, attempts - 1)
             return resp
         await self._record(model or self.s.llm_model, purpose, Usage(), t0, False, 0)
@@ -329,6 +376,23 @@ class OpenRouterProvider:
                                     fn = tc.get("function") or {}
                                     slot["name"] += fn.get("name") or ""
                                     slot["args"] += fn.get("arguments") or ""
+                        if not started and not pending:
+                            # Stream ended with no content/tool call (reasoning model spent its whole budget thinking).
+                            # Recover with a non-streaming call and a bigger budget on the same model chain.
+                            log.warning("llm_stream_empty_fallback", model=m, max_tokens=max_tokens)
+                            r2 = await self.chat(
+                                messages,
+                                tools=tools,
+                                model=m,
+                                temperature=temperature,
+                                max_tokens=min(4096, (max_tokens or self.s.llm_max_tokens) * 3),
+                                purpose=purpose + ":fallback",
+                            )
+                            if r2.content:
+                                yield StreamEvent("token", text=r2.content, model=r2.model)
+                            if r2.tool_calls:
+                                yield StreamEvent("tool_calls", tool_calls=r2.tool_calls, model=r2.model)
+                            usage = r2.usage
                         calls = []
                         for slot in pending.values():
                             try:
@@ -356,7 +420,7 @@ class OpenRouterProvider:
                         errors.append(f"{m}: {fail}")
                         self.breaker.failure(m)
                         break
-                    if attempt + 1 >= self.s.llm_max_retries:
+                    if attempt + 1 >= self.s.llm_max_retries or (fail.status == 599 and attempt >= 1):
                         errors.append(f"{m}: {fail}")
                         self.breaker.failure(m)
                         break
@@ -372,6 +436,7 @@ class OpenRouterProvider:
         model: str | None = None,
         max_tokens: int | None = None,
         purpose: str = "structured",
+        timeout_s: float | None = None,
     ) -> T:
         js = schema.model_json_schema()
         # Path 1: native json_schema response_format, only routed to providers that support it.
@@ -385,12 +450,45 @@ class OpenRouterProvider:
         if time.monotonic() >= self._native_retry_at:
             try:
                 r = await self.chat(
-                    messages, model=model, max_tokens=max_tokens, temperature=0, purpose=purpose, _extra=native
+                    messages,
+                    model=model,
+                    max_tokens=max_tokens,
+                    temperature=0,
+                    purpose=purpose,
+                    _extra=native,
+                    timeout_s=timeout_s,
                 )
                 return _validate(schema, r.content)
             except (LLMUnavailable, ValidationError, ValueError) as e:
                 self._native_retry_at = time.monotonic() + 600  # don't pay for a doomed call each time
                 log.info("structured_native_failed", error=str(e)[:200])
+        # Path 1b: forced function call whose parameters ARE the schema (fast + reliable on tool-capable reasoning models).
+        if time.monotonic() >= self._tool_retry_at:
+            fn = {
+                "type": "function",
+                "function": {
+                    "name": schema.__name__,
+                    "description": f"Return the {schema.__name__} result.",
+                    "parameters": js,
+                },
+            }
+            try:
+                r = await self.chat(
+                    messages,
+                    tools=[fn],
+                    model=model,
+                    max_tokens=max_tokens,
+                    temperature=0,
+                    purpose=purpose + ":tool",
+                    timeout_s=timeout_s,
+                    _extra={"tool_choice": {"type": "function", "function": {"name": schema.__name__}}},
+                )
+                if r.tool_calls:
+                    return schema.model_validate(r.tool_calls[0].arguments)
+                return _validate(schema, r.content)
+            except (LLMUnavailable, ValidationError, ValueError) as e:
+                self._tool_retry_at = time.monotonic() + 300
+                log.info("structured_tool_failed", error=str(e)[:200])
         # Path 2: instruct + validate + one repair attempt.
         sys_msg = {
             "role": "system",
@@ -398,7 +496,9 @@ class OpenRouterProvider:
             + json.dumps(js),
         }
         msgs = [sys_msg, *messages]
-        r = await self.chat(msgs, model=model, max_tokens=max_tokens, temperature=0, purpose=purpose)
+        r = await self.chat(
+            msgs, model=model, max_tokens=max_tokens, temperature=0, purpose=purpose, timeout_s=timeout_s
+        )
         try:
             return _validate(schema, r.content)
         except (ValidationError, ValueError) as e:
@@ -407,7 +507,14 @@ class OpenRouterProvider:
                 {"role": "assistant", "content": r.content[:4000]},
                 {"role": "user", "content": f"That was invalid ({str(e)[:400]}). Return ONLY corrected JSON."},
             ]
-            r2 = await self.chat(repair, model=model, max_tokens=max_tokens, temperature=0, purpose=purpose + ":repair")
+            r2 = await self.chat(
+                repair,
+                model=model,
+                max_tokens=max_tokens,
+                temperature=0,
+                purpose=purpose + ":repair",
+                timeout_s=timeout_s,
+            )
             try:
                 return _validate(schema, r2.content)
             except (ValidationError, ValueError) as e2:

@@ -133,6 +133,9 @@ def guarded(
             try:
                 caller = get_caller()
                 trace_id_var.set(caller.trace_id or "-")
+                from backend.observability.context import current_user_id
+
+                current_user_id.set(caller.user_id)  # LLM usage inside tools (query rewrite) is attributed to the caller
                 if not caller.role.at_least(min_role):
                     raise ToolError(f"forbidden: tool '{name}' requires role {min_role.value}")
                 if repo_arg:

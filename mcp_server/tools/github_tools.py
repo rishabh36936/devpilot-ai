@@ -120,7 +120,9 @@ def register(mcp: FastMCP) -> None:
             content = "\n".join(lines[start_line - 1 : end][:2000])
         else:
             end_line = content.count("\n") + 1 if content else 0
+        commit = ref if re.fullmatch(r"[0-9a-f]{40}", ref) else await gh().resolve_ref(repo, ref)
         return m.FileContent(
+            commit_sha=commit,
             path=f["path"],
             sha=f["sha"],
             size=f["size"],

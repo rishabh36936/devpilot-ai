@@ -33,6 +33,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.devpilot_env in ("development", "test") and settings.database_url.startswith("sqlite"):
             await create_all()
+        from backend.services.indexing import fail_orphaned_runs
+
+        orphaned = await fail_orphaned_runs()
+        if orphaned:
+            log.warning("index_runs_orphaned", count=orphaned)
         log.info("startup", env=settings.devpilot_env, auth_mode=settings.auth_mode, version=__version__)
         yield
         from backend.services.container import shutdown_container
@@ -56,6 +61,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["Authorization", "Content-Type"],
             allow_credentials=False,
         )
+
+    from backend.observability.tracing import setup_tracing
+
+    setup_tracing(settings, app)
 
     limiter = RateLimiter(settings.rate_limit_per_minute)
 
@@ -136,6 +145,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_router, prefix="/api/v1")
     if settings.auth_mode == "dev":
         app.include_router(auth_api.build_dev_router(), prefix="/api/v1")
+    if settings.admin_username:
+        app.include_router(auth_api.build_admin_router(), prefix="/api/v1")
+    if settings.auth_mode == "otp":
+        app.include_router(auth_api.build_otp_router(), prefix="/api/v1")
     return app
 
 

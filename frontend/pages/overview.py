@@ -1,26 +1,96 @@
 from __future__ import annotations
 
+import pandas as pd
 import streamlit as st
 
+from frontend.components import charts
 from frontend.components.layout import bootstrap
 from frontend.services.api_client import ApiError
+from frontend.styles.theme import fmt_tokens, hero, kpi_row
+
+
+def _pill(k: str, v: str) -> str:
+    kind = "ok" if v in ("ok", "configured") else ("warn" if v == "missing" else "bad")
+    return f"<span class='dp-pill {kind}'>{k}: {v}</span>"
 
 
 def render() -> None:
-    sess = bootstrap("Overview")
+    sess = bootstrap("Overview", subtitle="Your engineering copilot at a glance.")
     try:
         health = sess.api.health()
+        ov = sess.api.overview()
+        mcp = sess.api.mcp_health()
     except ApiError as e:
         st.error(e.user_message())
         return
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Backend", health["status"].upper())
-    c2.metric("Environment", health["env"])
-    c3.metric("Auth mode", health["auth_mode"])
-    st.subheader("Dependency health")
-    for k, v in health["checks"].items():
-        kind = "ok" if v in ("ok", "configured") else ("warn" if v == "missing" else "bad")
-        st.markdown(f"<span class='dp-pill {kind}'>{k}: {v}</span>", unsafe_allow_html=True)
+    u = ov["llm_usage"]
+    hero(
+        "Ship faster with an AI that reads your code",
+        "Ask questions, investigate bugs, review PRs and diagnose CI failures — every answer cites the exact files it used.",
+        eyebrow="DevPilot AI",
+    )
+    kpi_row(
+        [
+            {"label": "Connected repos", "value": len(ov["repos"]), "icon": "📁", "sub": "ready to query"},
+            {
+                "label": "Indexed files",
+                "value": f"{ov['indexed_files']:,}",
+                "icon": "🗂️",
+                "sub": f"{ov['indexed_chunks']:,} chunks",
+            },
+            {
+                "label": "Vector points",
+                "value": f"{ov['vector'].get('points', 0):,}" if isinstance(ov["vector"].get("points"), int) else "n/a",
+                "icon": "🧬",
+                "sub": "semantic index",
+            },
+            {
+                "label": "LLM tokens",
+                "value": fmt_tokens(u["prompt_tokens"] + u["completion_tokens"]),
+                "icon": "🔢",
+                "accent": "1",
+                "sub": f"{u['calls']} calls · {u['avg_latency_ms'] / 1000:.1f}s avg",
+            },
+            {
+                "label": "MCP server",
+                "value": mcp.get("status", "unknown").upper(),
+                "icon": "🧰",
+                "sub": "tool gateway",
+                "trend": "up" if mcp.get("status") == "ok" else "down",
+            },
+        ]
+    )
+    st.markdown(
+        " ".join(_pill(k, v) for k, v in {**health["checks"], "mcp": mcp.get("status", "unknown")}.items()),
+        unsafe_allow_html=True,
+    )
+    if not ov["repos"]:
+        st.info("Nothing indexed yet. Open **Repository Explorer** to connect a GitHub repository and index it.")
+    left, right = st.columns(2)
+    with left:
+        if ov["tool_stats"]:
+            st.plotly_chart(charts.tool_success_chart(ov["tool_stats"]), use_container_width=True)
+        else:
+            st.caption("No MCP tool calls yet.")
+    with right:
+        if ov["agent_stats"]:
+            st.plotly_chart(charts.agent_usage_chart(ov["agent_stats"]), use_container_width=True)
+        else:
+            st.caption("No agent runs yet.")
+    st.subheader("Recent investigations")
+    if ov["recent_runs"]:
+        st.dataframe(
+            pd.DataFrame(ov["recent_runs"])[["at", "repo", "task", "status", "agents", "duration_ms"]],
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.caption("None yet.")
+    st.subheader("Recent pipeline failures")
+    if ov["recent_failures"]:
+        st.dataframe(pd.DataFrame(ov["recent_failures"]), use_container_width=True, hide_index=True)
+    else:
+        st.caption("No analysed pipeline failures yet. Use **CI/CD Intelligence**.")
 
 
 render()

@@ -30,7 +30,21 @@ def _normalise_url(url: str) -> str:
 def init_engine(url: str | None = None) -> AsyncEngine:
     global _engine, _maker
     s = get_settings()
-    _engine = create_async_engine(_normalise_url(url or s.database_url), pool_pre_ping=True)
+    norm = _normalise_url(url or s.database_url)
+    if norm.startswith("sqlite"):
+        # concurrent writers (request path + usage/audit sinks) otherwise fail with "database is locked"
+        _engine = create_async_engine(norm, pool_pre_ping=True, connect_args={"timeout": 30})
+        from sqlalchemy import event
+
+        @event.listens_for(_engine.sync_engine, "connect")
+        def _sqlite_pragmas(dbapi_conn, _rec) -> None:  # type: ignore[no-untyped-def]
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA journal_mode=WAL")
+            cur.execute("PRAGMA synchronous=NORMAL")
+            cur.execute("PRAGMA busy_timeout=30000")
+            cur.close()
+    else:
+        _engine = create_async_engine(norm, pool_pre_ping=True)
     _maker = async_sessionmaker(_engine, expire_on_commit=False)
     return _engine
 
@@ -64,6 +78,32 @@ async def create_all() -> None:
 
     async with get_engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if conn.dialect.name == "sqlite":  # create_all never alters existing dev tables
+            await conn.run_sync(_sqlite_add_missing_columns)
+
+
+def _sqlite_add_missing_columns(sync_conn) -> None:  # type: ignore[no-untyped-def]
+    from sqlalchemy import inspect, text
+
+    from backend.database.base import Base
+
+    insp = inspect(sync_conn)
+    for table in Base.metadata.sorted_tables:
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name not in have and not col.primary_key:
+                default = "''" if col.type.python_type is str else "0"
+                sync_conn.execute(
+                    text(
+                        f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(sync_conn.dialect)} DEFAULT {default}'
+                    )
+                )
+                if col.index:
+                    sync_conn.execute(
+                        text(
+                            f'CREATE INDEX IF NOT EXISTS "ix_{table.name}_{col.name}" ON "{table.name}" ("{col.name}")'
+                        )
+                    )
 
 
 async def dispose_engine() -> None:

@@ -248,7 +248,12 @@ class Retriever:
             },
             {"role": "user", "content": query[:1500]},
         ]
-        return await asyncio.wait_for(llm.structured(msgs, RewriteOut, max_tokens=300, purpose="rewrite"), timeout=25)
+        return await asyncio.wait_for(
+            llm.structured(
+                msgs, RewriteOut, model=self.c.settings.llm_fast_model, max_tokens=300, purpose="rewrite", timeout_s=10
+            ),
+            timeout=12,
+        )
 
     async def _search_one(self, q: str, flt: Filters, cfg: RetrievalConfig) -> tuple[dict[str, Hit], dict[str, float]]:
         hits: dict[str, Hit] = {}

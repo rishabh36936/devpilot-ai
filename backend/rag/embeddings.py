@@ -72,19 +72,32 @@ class OpenRouterDense:
         self.s, self.dim = settings, settings.embedding_dim
         self._c = httpx.AsyncClient(base_url=settings.openrouter_base_url, timeout=60)
 
-    async def _call(self, texts: list[str]) -> list[list[float]]:
-        out: list[list[float]] = []
-        for i in range(0, len(texts), 64):
+    async def _one(self, batch: list[str]) -> list[list[float]]:
+        for attempt in range(4):
             r = await self._c.post(
                 "/embeddings",
-                json={"model": self.s.embedding_model, "input": texts[i : i + 64]},
+                json={"model": self.s.embedding_model, "input": batch},
                 headers={"Authorization": f"Bearer {self.s.openrouter_api_key.get_secret_value()}"},
             )
+            if r.status_code in (429, 500, 502, 503, 504) and attempt < 3:
+                await asyncio.sleep(1.5 * (attempt + 1))
+                continue
             body = r.json()
             if r.status_code != 200 or "data" not in body:
                 raise UpstreamError(f"OpenRouter embeddings failed: {str(body.get('error', r.status_code))[:200]}")
-            out.extend(d["embedding"] for d in sorted(body["data"], key=lambda d: d["index"]))
-        return out
+            return [d["embedding"] for d in sorted(body["data"], key=lambda d: d["index"])]
+        raise UpstreamError("OpenRouter embeddings failed after retries")
+
+    async def _call(self, texts: list[str]) -> list[list[float]]:
+        """Batches of 96 sent concurrently (max 4 in flight); order preserved."""
+        sem = asyncio.Semaphore(4)
+
+        async def run(batch: list[str]) -> list[list[float]]:
+            async with sem:
+                return await self._one(batch)
+
+        parts = await asyncio.gather(*(run(texts[i : i + 96]) for i in range(0, len(texts), 96)))
+        return [v for p in parts for v in p]
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return await self._call(texts) if texts else []

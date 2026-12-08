@@ -161,6 +161,7 @@ class LLMUsage(Base, TimestampMixin):
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     retries: Mapped[int] = mapped_column(Integer, default=0)
+    trace_id: Mapped[str] = mapped_column(String(64), index=True, default="")  # joins usage to an agent run
 
 
 class Memory(Base, TimestampMixin):
@@ -221,3 +222,15 @@ class AuditLog(Base):
     trace_id: Mapped[str] = mapped_column(String(32), default="")
     detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     ip: Mapped[str] = mapped_column(String(64), default="")
+
+
+class OtpCode(Base, TimestampMixin):
+    """One emailed sign-in code. Only an HMAC of the code is stored; single use, short lived."""
+
+    __tablename__ = "otp_codes"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    consumed: Mapped[bool] = mapped_column(Boolean, default=False)

@@ -67,6 +67,7 @@ class LLMProvider(Protocol):
         temperature: float | None = None,
         max_tokens: int | None = None,
         purpose: str = "chat",
+        timeout_s: float | None = None,
     ) -> LLMResponse: ...
 
     def stream(
@@ -88,6 +89,7 @@ class LLMProvider(Protocol):
         model: str | None = None,
         max_tokens: int | None = None,
         purpose: str = "structured",
+        timeout_s: float | None = None,
     ) -> T: ...
 
     async def aclose(self) -> None: ...

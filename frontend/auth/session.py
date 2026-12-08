@@ -6,6 +6,7 @@ only obtains a token and forwards it.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass
 
@@ -39,8 +40,10 @@ class Session:
 
 
 def _token() -> str | None:
-    if auth_mode() == "dev":
-        return st.session_state.get("dev_token")
+    if st.session_state.get("admin_token"):  # admin username/password session (works in any auth mode)
+        return str(st.session_state["admin_token"])
+    if auth_mode() in ("dev", "otp"):
+        return st.session_state.get("dev_token")  # session token from dev login / emailed-code login
     try:
         if getattr(st.user, "is_logged_in", False):
             return str(st.user.tokens["id"])
@@ -51,6 +54,15 @@ def _token() -> str | None:
 
 def get_api() -> ApiClient:
     return ApiClient(backend_url(), _token)
+
+
+def _provider() -> str | None:
+    """Streamlit needs the provider name when credentials live under [auth.<name>] (as in secrets.toml.example)."""
+    with contextlib.suppress(Exception):
+        auth = st.secrets.get("auth", {})
+        if "client_id" not in auth and "google" in auth:
+            return "google"
+    return None
 
 
 def _login_screen() -> None:
@@ -70,10 +82,67 @@ def _login_screen() -> None:
                     st.rerun()
                 except ApiError as e:
                     st.error(e.user_message())
+    elif auth_mode() == "otp":
+        _otp_login()
     else:
         st.write("Sign in with your organisation account.")
         if st.button("Sign in with Google", type="primary"):
-            st.login()
+            st.login(_provider())
+        _admin_login()
+
+
+def _admin_login() -> None:
+    """Username + password for administrators; everyone else uses Google."""
+    with st.expander("Administrator sign in"):
+        with st.form("admin_login_form"):
+            user = st.text_input("Username", key="admin_user")
+            pw = st.text_input("Password", type="password", key="admin_pw")
+            if st.form_submit_button("Sign in as admin"):
+                try:
+                    res = get_api().admin_login(user.strip(), pw)
+                    st.session_state["admin_token"] = res["access_token"]
+                    st.rerun()
+                except ApiError as e:
+                    st.error("Invalid username or password." if e.is_auth else e.user_message())
+
+
+def _otp_login() -> None:
+    """Email -> 6-digit code -> session. The backend decides who may sign in; the UI never learns whether an address is allowed."""
+    api = get_api()
+    pending = st.session_state.get("otp_email")
+    if not pending:
+        with st.form("otp_email_form"):
+            email = st.text_input("Work email", placeholder="you@company.com")
+            if st.form_submit_button("Email me a sign-in code", type="primary"):
+                try:
+                    res = api.otp_request(email.strip())
+                    st.session_state["otp_email"] = email.strip().lower()
+                    st.session_state["otp_resend_after"] = res.get("resend_after_s", 60)
+                    st.rerun()
+                except ApiError as e:
+                    st.error(e.user_message())
+        return
+    st.info(f"If **{pending}** is allowed, we've emailed a 6-digit code. It expires in 10 minutes.")
+    with st.form("otp_code_form"):
+        code = st.text_input("6-digit code", max_chars=6, placeholder="123456")
+        if st.form_submit_button("Verify and sign in", type="primary"):
+            try:
+                res = api.otp_verify(pending, code.strip())
+                st.session_state["dev_token"] = res["access_token"]
+                st.session_state.pop("otp_email", None)
+                st.rerun()
+            except ApiError as e:
+                st.error("That code is invalid or has expired." if e.is_auth else e.user_message())
+    c1, c2 = st.columns(2)
+    if c1.button("Resend code", key="otp_resend"):
+        try:
+            api.otp_request(pending)
+            st.toast("A new code was sent (if the address is allowed).")
+        except ApiError as e:
+            st.error(e.user_message())
+    if c2.button("Use a different email", key="otp_change"):
+        st.session_state.pop("otp_email", None)
+        st.rerun()
 
 
 def require_session() -> Session:
@@ -87,17 +156,24 @@ def require_session() -> Session:
     except ApiError as e:
         if e.is_auth:
             st.session_state.pop("dev_token", None)
+            st.session_state.pop("admin_token", None)
             st.warning(e.user_message())
             _login_screen()
         else:
             st.error(e.user_message())
+            if (
+                auth_mode() == "oidc"
+            ):  # signed in with Google but refused: let them switch account instead of a dead end
+                if st.button("Sign out and use another account", key="denied_signout"):
+                    logout()
         st.stop()
     return Session(api, user)
 
 
 def logout() -> None:
-    st.session_state.pop("dev_token", None)
-    if auth_mode() != "dev":
+    for k in ("dev_token", "admin_token", "otp_email"):
+        st.session_state.pop(k, None)
+    if auth_mode() == "oidc" and getattr(st.user, "is_logged_in", False):
         st.logout()
     else:
         st.rerun()

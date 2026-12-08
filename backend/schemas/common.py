@@ -58,3 +58,26 @@ class AuditOut(ORM):
     resource: str
     outcome: str
     trace_id: str
+
+
+_EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class OtpRequestIn(BaseModel):
+    email: str = Field(pattern=_EMAIL, max_length=320)
+
+
+class OtpRequestOut(BaseModel):
+    status: str = "sent"
+    message: str = "If this address is allowed, a sign-in code has been emailed to it."
+    resend_after_s: int = 60
+
+
+class OtpVerifyIn(BaseModel):
+    email: str = Field(pattern=_EMAIL, max_length=320)
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class AdminLoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=256)

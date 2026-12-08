@@ -14,13 +14,37 @@ class Settings(BaseSettings):
 
     # --- runtime / auth ---------------------------------------------------
     devpilot_env: Literal["development", "test", "production"] = "production"
-    auth_mode: Literal["oidc", "dev"] = "oidc"
+    auth_mode: Literal["oidc", "dev", "otp"] = "oidc"
     oidc_issuer: str = "https://accounts.google.com"
     oidc_client_id: str = ""  # expected `aud` of the ID token
     oidc_jwks_url: str = ""  # default: discovered from issuer
+    oidc_allowed_domains: str = (
+        ""  # comma list (e.g. yourco.com). With OIDC_ALLOWED_EMAILS empty => any verified Google account
+    )
+    oidc_allowed_emails: str = ""  # comma list of exact addresses
     dev_auth_secret: SecretStr = SecretStr("")
     internal_signing_key: SecretStr = SecretStr("")  # signs MCP context tokens
     admin_emails: str = ""
+    # --- admin username + password login (works alongside Google SSO; leave empty to disable) ---
+    admin_username: str = ""
+    admin_password_hash: SecretStr = SecretStr("")  # argon2id hash; create with scripts/set_admin_password.sh
+    # --- email one-time-code login (AUTH_MODE=otp) ---
+    otp_session_secret: SecretStr = SecretStr(
+        ""
+    )  # signs session tokens + hashes codes; falls back to INTERNAL_SIGNING_KEY
+    otp_ttl_s: int = 600
+    otp_max_attempts: int = 5
+    otp_resend_cooldown_s: int = 60
+    otp_requests_per_hour: int = 6  # per email and per client IP
+    otp_session_ttl_s: int = 8 * 3600
+    otp_allowed_emails: str = ""  # comma list; with OTP_ALLOWED_DOMAINS empty => any email may request a code
+    otp_allowed_domains: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from: str = ""
+    smtp_starttls: bool = True
     default_role: Literal["ADMIN", "DEVELOPER", "VIEWER"] = "VIEWER"
     cors_origins: str = ""
     rate_limit_per_minute: int = 120
@@ -30,16 +54,26 @@ class Settings(BaseSettings):
     qdrant_url: str = ""  # empty => local-path mode
     qdrant_api_key: SecretStr = SecretStr("")
     qdrant_local_path: str = "./.qdrant_data"
+    otel_service_name: str = "devpilot-backend"
+    otel_exporter_otlp_endpoint: str = ""  # empty = spans are created but not exported
     qdrant_collection: str = "devpilot_chunks"
 
     # --- LLM (OpenRouter) ---------------------------------------------------
     openrouter_api_key: SecretStr = SecretStr("")
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
-    llm_fallback_models: str = "nvidia/nemotron-3.5-lightning:free,google/gemma-4-31b-it:free"
+    llm_fallback_models: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,nvidia/nemotron-3.5-lightning:free,google/gemma-4-31b-it:free"
+    # Fast tier: cheap/quick model (reasoning disabled) for routing, query rewriting, greetings and simple lookups.
+    llm_fast_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    llm_fast_fallback_models: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    llm_fast_reasoning_off: bool = True
+    llm_daily_token_budget: int = 0  # 0 = no budget shown/enforced; used for the usage meter only (soft limit)
     llm_temperature: float = 0.1
     llm_max_tokens: int = 2048
-    llm_timeout_s: float = 90.0
+    llm_reasoning_effort: str = (
+        "low"  # low|medium|high; empty = do not send. Limits hidden 'thinking' tokens on reasoning models.
+    )
+    llm_timeout_s: float = 60.0
     llm_max_retries: int = 3
     llm_referer: str = "https://github.com/devpilot-ai"
     llm_app_title: str = "DevPilot AI"
@@ -77,6 +111,21 @@ class Settings(BaseSettings):
             )
         if self.auth_mode == "dev" and len(self.dev_auth_secret.get_secret_value()) < 32:
             raise ValueError("AUTH_MODE=dev requires DEV_AUTH_SECRET (>=32 chars).")
+        if bool(self.admin_username) != bool(self.admin_password_hash.get_secret_value()):
+            raise ValueError("ADMIN_USERNAME and ADMIN_PASSWORD_HASH must be set together.")
+        if self.admin_username and not self.admin_password_hash.get_secret_value().startswith("$argon2"):
+            raise ValueError("ADMIN_PASSWORD_HASH must be an argon2 hash (run scripts/set_admin_password.sh).")
+        if (
+            self.admin_username
+            and self.devpilot_env == "production"
+            and len(self.internal_signing_key.get_secret_value()) < 32
+        ):
+            raise ValueError("INTERNAL_SIGNING_KEY (>=32 chars) is required for admin login in production.")
+        if self.auth_mode == "otp":
+            if len(self.otp_secret) < 32:
+                raise ValueError("AUTH_MODE=otp requires OTP_SESSION_SECRET (or INTERNAL_SIGNING_KEY), >=32 chars.")
+            if self.devpilot_env == "production" and not (self.smtp_host and self.smtp_from):
+                raise ValueError("AUTH_MODE=otp in production requires SMTP_HOST and SMTP_FROM to email codes.")
         if self.auth_mode == "oidc" and self.devpilot_env == "production":
             if not self.oidc_client_id:
                 raise ValueError("OIDC_CLIENT_ID is required in production.")
@@ -86,12 +135,38 @@ class Settings(BaseSettings):
 
     # helpers
     @property
+    def otp_secret(self) -> str:
+        return self.otp_session_secret.get_secret_value() or self.internal_signing_key.get_secret_value()
+
+    @staticmethod
+    def _allowed(email: str, emails_csv: str, domains_csv: str) -> bool:
+        emails = {e.strip().lower() for e in emails_csv.split(",") if e.strip()}
+        domains = {d.strip().lower().lstrip("@") for d in domains_csv.split(",") if d.strip()}
+        if not emails and not domains:
+            return True
+        email = email.lower()
+        return email in emails or email.rsplit("@", 1)[-1] in domains
+
+    def otp_email_allowed(self, email: str) -> bool:
+        return self._allowed(email, self.otp_allowed_emails, self.otp_allowed_domains)
+
+    def oidc_email_allowed(self, email: str) -> bool:
+        # admins listed in ADMIN_EMAILS can always sign in (no lock-out)
+        return email.lower() in self.admin_email_set or self._allowed(
+            email, self.oidc_allowed_emails, self.oidc_allowed_domains
+        )
+
+    @property
     def admin_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
     @property
     def fallback_models(self) -> list[str]:
         return [m.strip() for m in self.llm_fallback_models.split(",") if m.strip()]
+
+    @property
+    def fast_fallback_models(self) -> list[str]:
+        return [m.strip() for m in self.llm_fast_fallback_models.split(",") if m.strip()]
 
     @property
     def allowed_owners(self) -> set[str]:

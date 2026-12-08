@@ -21,6 +21,10 @@ def new_trace_id() -> str:
 
 def _add_trace(_: Any, __: str, event: Any) -> Any:
     event.setdefault("trace_id", trace_id_var.get())
+    from backend.observability.tracing import current_otel_trace_id
+
+    if otel := current_otel_trace_id():
+        event.setdefault("otel_trace_id", otel)
     return event
 
 
@@ -39,9 +43,11 @@ def _redact_processor(_: Any, __: str, event: Any) -> Any:
 
 def _sensitive_key(k: Any) -> bool:
     k = str(k).lower()
-    return any(
-        s in k for s in ("authorization", "api_key", "apikey", "password", "secret", "token", "cookie")
-    ) and k not in ("tokens", "total_tokens", "prompt_tokens", "completion_tokens", "max_tokens")
+    return (
+        any(s in k for s in ("authorization", "api_key", "apikey", "password", "secret", "token", "cookie"))
+        and not k.startswith("tokens_")
+        and k not in ("tokens", "total_tokens", "prompt_tokens", "completion_tokens", "max_tokens")
+    )
 
 
 def configure_logging(level: str = "INFO") -> None:

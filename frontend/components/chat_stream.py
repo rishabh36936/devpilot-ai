@@ -1,0 +1,164 @@
+"""Shared streaming renderer used by Chat, Bug Investigation, Code Review and CI/CD pages.
+
+Renders: agent status, tool timeline, retrieved evidence, streamed answer, citations, security findings and
+approval prompts. Never shows secrets, hidden reasoning or internal prompts (the backend never sends them).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import streamlit as st
+
+from frontend.components.agent_graph import build_dot
+from frontend.components.citations import render_citations
+from frontend.components.run_chips import render_run_chips
+from frontend.services.api_client import ApiClient, ApiError
+
+
+def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -> dict[str, Any]:
+    """Execute one agent run. Returns {text, citations, meta, conversation_id, error, approvals, security}."""
+    box = container or st
+    out: dict[str, Any] = {
+        "text": "",
+        "citations": [],
+        "meta": {},
+        "conversation_id": body.get("conversation_id"),
+        "error": "",
+        "approvals": [],
+        "security": [],
+    }
+    status = box.status("Starting…", expanded=True)
+    timeline: list[str] = []
+    placeholder = box.empty()
+    graph_box = status.empty()
+    tools_box = status.empty()
+    plan: list[str] = []
+    titles: dict[str, str] = {}
+    states: dict[str, str] = {"supervisor": "active"}
+
+    def draw() -> None:
+        graph_box.graphviz_chart(build_dot(plan, states, titles), use_container_width=True)
+
+    def activate(name: str) -> None:
+        for k, v in states.items():
+            if v == "active":
+                states[k] = "done"
+        states[name] = "active"
+
+    try:
+        for ev in api.chat_stream(body):
+            d, e = ev.data, ev.event
+            if e == "run_start":
+                out["conversation_id"] = d.get("conversation_id")
+                status.update(label=f"Run {d['run_id'][:8]} · trace {d['trace_id']}")
+            elif e == "route":
+                src = {
+                    "llm": "",
+                    "forced": " (workflow)",
+                    "heuristic_fallback": " (keyword fallback: router LLM unavailable)",
+                    "rule": " ⚡ (fast path, no router call)",
+                }.get(d.get("source", ""), "")
+                plan[:] = list(d["plan"])
+                states["supervisor"] = "done"
+                status.update(label=f"Routing → {', '.join(d['plan']) or 'direct answer'}{src}")
+                timeline.append(
+                    f"🧭 **Supervisor** → {', '.join(d['plan']) or 'direct answer'}{src} — {d.get('reason', '')}"
+                )
+            elif e == "agent_start" and d["agent"] not in ("supervisor",):
+                titles[d["agent"]] = d.get("title", d["agent"])
+                activate(d["agent"])
+                status.update(label=f"Agent: {d.get('title', d['agent'])}")
+                timeline.append(f"▶️ **{d.get('title', d['agent'])}** started")
+            elif e == "tool_call":
+                timeline.append(
+                    f"🔧 `{d['tool']}` ← {', '.join(f'{k}={v}' for k, v in d['args'].items() if k != 'repo')[:140]}"
+                )
+            elif e == "tool_result":
+                timeline.append(
+                    f"{'✅' if d['ok'] else '❌'} `{d['tool']}` {d['ms']} ms"
+                    + (f" · {d['evidence']} evidence" if d.get("evidence") else "")
+                    + (f" · {d['error']}" if d.get("error") else "")
+                )
+            elif e == "retrieval":
+                timeline.append(
+                    "📚 "
+                    + ", ".join(f"`{h['path']}`" + (f"::{h['symbol']}" if h["symbol"] else "") for h in d["hits"][:4])
+                )
+            elif e == "error":
+                timeline.append(f"⚠️ {d.get('agent', '')}: {d['message']}")
+                if d.get("agent") in states:
+                    states[d["agent"]] = "failed"
+                out["error"] = d["message"]
+            elif e == "token":
+                out["text"] += d["text"]
+                status.update(label="Writing answer…")
+                placeholder.markdown(out["text"] + "▌")
+            elif e == "citations":
+                out["citations"] = d["citations"]
+            elif e == "security":
+                out["security"] = d["findings"]
+            elif e == "approval_request":
+                out["approvals"].append(d)
+            elif e == "done":
+                for k, v in states.items():
+                    if v == "active":
+                        states[k] = "done"
+                out["meta"] = d.get("meta", {})
+                if not d.get("ok"):
+                    out["error"] = out["error"] or "The run did not complete."
+            draw()
+            tools_box.markdown("\n\n".join(timeline[-14:]))
+        placeholder.markdown(out["text"])
+        status.update(
+            label="Done" if not out["error"] else "Done with warnings",
+            state="complete" if not out["error"] else "error",
+            expanded=False,
+        )
+    except ApiError as e:
+        out["error"] = e.user_message()
+        status.update(label="Failed", state="error")
+        box.error(out["error"])
+        return out
+    render_citations(out["citations"])
+    render_run_chips(out["meta"])
+    for f in out["security"]:
+        box.warning(f"🛡️ {f}")
+    meta = out["meta"]
+    if meta:
+        with box.expander("Run details (timings, tools, models)"):
+            st.json(
+                {
+                    "plan": meta.get("plan"),
+                    "route": meta.get("route_source"),
+                    "models": meta.get("models"),
+                    "timings_ms": meta.get("timings_ms"),
+                    "tool_trace": meta.get("tool_trace"),
+                    "errors": meta.get("errors"),
+                    "answer_checks": meta.get("answer"),
+                    "complexity": meta.get("complexity"),
+                    "usage": meta.get("usage"),
+                }
+            )
+    return out
+
+
+def render_approvals(api: ApiClient, approvals: list[dict[str, Any]], role_ok: bool) -> None:
+    for a in approvals:
+        with st.container(border=True):
+            st.markdown(f"**Approval requested** · `{a['action']}` · id `{a['approval_id'][:8]}`")
+            st.caption(a.get("message", ""))
+            if role_ok:
+                c1, c2 = st.columns(2)
+                if c1.button("Approve", key=f"ap_{a['approval_id']}"):
+                    try:
+                        api.approve(a["approval_id"])
+                        st.success("Approved. You can execute it from Settings → Approvals.")
+                    except ApiError as e:
+                        st.error(e.user_message())
+                if c2.button("Reject", key=f"rj_{a['approval_id']}"):
+                    try:
+                        api.reject(a["approval_id"])
+                        st.info("Rejected.")
+                    except ApiError as e:
+                        st.error(e.user_message())

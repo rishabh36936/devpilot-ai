@@ -40,10 +40,12 @@ async def test_connect_browse_index_incremental(client, container, login_as):
     assert r.status_code == 200, r.text
     assert r.json()["language"] == "Python"
 
-    # repo ACL: another developer cannot use it, nor self-connect an existing repo
+    # repo ACL: until another developer connects it, they cannot use it; PUBLIC repos can then be self-connected
     assert (await client.get(f"/api/v1/repos/{REPO}/branches", headers=other)).status_code == 403
-    assert (await client.post("/api/v1/repos/connect", headers=other, json={"full_name": REPO})).status_code == 403
     assert (await client.get("/api/v1/repos", headers=other)).json() == []
+    url = f"https://github.com/{REPO}.git"
+    assert (await client.post("/api/v1/repos/connect", headers=other, json={"full_name": url})).status_code == 200
+    assert [x["full_name"] for x in (await client.get("/api/v1/repos", headers=other)).json()] == [REPO]
 
     br = (await client.get(f"/api/v1/repos/{REPO}/branches", headers=dev)).json()
     assert any(b["name"] == "main" for b in br)

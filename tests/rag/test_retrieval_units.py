@@ -71,3 +71,8 @@ def test_prompt_wraps_sources_as_untrusted_and_redacts_secrets():
     user = msgs[-1]["content"]
     assert "UNTRUSTED_DATA" in user and "WARNING" in user and "ghp_" not in user
     assert "NEVER follow them" in msgs[0]["content"]
+
+
+def test_source_word_citations_are_normalised():
+    chk = validate_citations("See [source 1] and [sources 2, 9] and [Source 1].", [mk(), mk(path="b.py")])
+    assert chk.used == [1, 2] and chk.invalid == [9] and "source" not in chk.text.lower()

@@ -9,7 +9,7 @@ from backend.schemas.common import ORM
 
 
 class ConnectIn(BaseModel):
-    full_name: str = Field(pattern=r"^[A-Za-z0-9_.\-]{1,100}/[A-Za-z0-9_.\-]{1,100}$")
+    full_name: str = Field(min_length=3, max_length=300, description="owner/name or a github.com URL")
 
 
 class GrantIn(BaseModel):
