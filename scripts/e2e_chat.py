@@ -1,12 +1,12 @@
 """Real end-to-end chat via the frontend ApiClient (SSE contract). Usage: e2e_chat.py <mode> <message> [repo] [extra json]"""
 
 import json
+import os
 import sys
 import time
 
 from frontend.services.api_client import ApiClient
 
-import os
 BASE = os.environ.get("BACKEND_URL", "http://localhost:8000")
 
 

@@ -150,5 +150,5 @@ def render_graph(sess, repo: str, branch: str, *, key: str = "g", height: int = 
             st.caption(f"`{h['path']}` ← {h['in']}")
     with b:
         st.markdown("**Top external dependencies**")
-        for e in s["external"][:7]:
-            st.caption(f"`{e['name']}` × {e['count']}")
+        for dep in s["external"][:7]:
+            st.caption(f"`{dep['name']}` × {dep['count']}")

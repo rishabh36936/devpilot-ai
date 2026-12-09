@@ -34,7 +34,9 @@ def _round(b: dict[str, Any]) -> dict[str, Any]:
 async def run_usage(db: AsyncSession, settings: Settings, trace_id: str) -> dict[str, Any]:
     """Exact token usage of one run (all processes, since MCP-side calls carry the same trace_id)."""
     rows = (await db.execute(select(LLMUsage).where(LLMUsage.trace_id == trace_id))).scalars().all()
-    total, by_tier, by_model = _blank(), defaultdict(_blank), defaultdict(_blank)
+    total = _blank()
+    by_tier: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    by_model: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
     for r in rows:
         _add(total, r)
         _add(by_tier[tier_of(r.model, settings)], r)
@@ -56,7 +58,10 @@ async def summary(db: AsyncSession, settings: Settings, *, user_id: str | None, 
     rows = (await db.execute(q.order_by(LLMUsage.created_at))).scalars().all()
 
     total = _blank()
-    by_model, by_purpose, by_tier, by_day = (defaultdict(_blank) for _ in range(4))
+    by_model: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    by_purpose: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    by_tier: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    by_day: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
     latency_sum = retries = 0
     for r in rows:
         _add(total, r)

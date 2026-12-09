@@ -31,7 +31,7 @@ def render() -> None:
     )
     kpi_row(
         [
-            {"label": "Connected repos", "value": len(ov["repos"]), "icon": "📁", "sub": "ready to query"},
+            {"label": "Connected repos", "value": str(len(ov["repos"])), "icon": "📁", "sub": "ready to query"},
             {
                 "label": "Indexed files",
                 "value": f"{ov['indexed_files']:,}",

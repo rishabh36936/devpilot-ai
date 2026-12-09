@@ -14,9 +14,11 @@ def test_dev_auth_refused_in_production():
         Settings(devpilot_env="production", auth_mode="dev", dev_auth_secret="x" * 40)
 
 
-def test_production_requires_oidc_client_id():
+def test_production_requires_oidc_client_id(monkeypatch):
+    # Ignore a local .env and any exported OIDC_CLIENT_ID so the test checks the rule, not the machine.
+    monkeypatch.delenv("OIDC_CLIENT_ID", raising=False)
     with pytest.raises(ValidationError):
-        Settings(devpilot_env="production", auth_mode="oidc")
+        Settings(_env_file=None, devpilot_env="production", auth_mode="oidc")
 
 
 def test_redaction_masks_tokens():
