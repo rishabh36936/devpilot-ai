@@ -12,6 +12,14 @@ import streamlit as st
 
 from frontend.components.agent_graph import build_dot
 from frontend.components.citations import render_citations
+from frontend.components.explain import (
+    agent_step,
+    render_run_explainer,
+    render_timeline_css,
+    route_step,
+    tool_call_step,
+    tool_result_step,
+)
 from frontend.components.run_chips import render_run_chips
 from frontend.services.api_client import ApiClient, ApiError
 
@@ -29,6 +37,7 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
         "security": [],
     }
     status = box.status("Starting…", expanded=True)
+    render_timeline_css()
     timeline: list[str] = []
     placeholder = box.empty()
     graph_box = status.empty()
@@ -62,28 +71,28 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
                 plan[:] = list(d["plan"])
                 states["supervisor"] = "done"
                 status.update(label=f"Routing → {', '.join(d['plan']) or 'direct answer'}{src}")
-                timeline.append(
-                    f"🧭 **Supervisor** → {', '.join(d['plan']) or 'direct answer'}{src} — {d.get('reason', '')}"
-                )
+                timeline.append(route_step(d))
             elif e == "agent_start" and d["agent"] not in ("supervisor",):
                 titles[d["agent"]] = d.get("title", d["agent"])
                 activate(d["agent"])
                 status.update(label=f"Agent: {d.get('title', d['agent'])}")
-                timeline.append(f"▶️ **{d.get('title', d['agent'])}** started")
+                timeline.append(agent_step(d["agent"], d.get("title", "")))
             elif e == "tool_call":
-                timeline.append(
-                    f"🔧 `{d['tool']}` ← {', '.join(f'{k}={v}' for k, v in d['args'].items() if k != 'repo')[:140]}"
-                )
+                timeline.append(tool_call_step(d["tool"], d["args"]))
             elif e == "tool_result":
                 timeline.append(
-                    f"{'✅' if d['ok'] else '❌'} `{d['tool']}` {d['ms']} ms"
-                    + (f" · {d['evidence']} evidence" if d.get("evidence") else "")
-                    + (f" · {d['error']}" if d.get("error") else "")
+                    tool_result_step(
+                        d["tool"], bool(d["ok"]), int(d.get("ms") or 0), int(d.get("evidence") or 0), d.get("error") or ""
+                    )
                 )
             elif e == "retrieval":
+                files = ", ".join(
+                    f"<code>{h['path']}</code>" + (f"::{h['symbol']}" if h["symbol"] else "") for h in d["hits"][:4]
+                )
                 timeline.append(
-                    "📚 "
-                    + ", ".join(f"`{h['path']}`" + (f"::{h['symbol']}" if h["symbol"] else "") for h in d["hits"][:4])
+                    f"<div class='dp-step'><span class='dp-step-icon'>📚</span><div>"
+                    f"<div class='dp-step-head'>Found relevant code</div>"
+                    f"<div class='dp-step-detail'>{files}</div></div></div>"
                 )
             elif e == "error":
                 timeline.append(f"⚠️ {d.get('agent', '')}: {d['message']}")
@@ -108,7 +117,7 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
                 if not d.get("ok"):
                     out["error"] = out["error"] or "The run did not complete."
             draw()
-            tools_box.markdown("\n\n".join(timeline[-14:]))
+            tools_box.markdown("\n".join(timeline[-14:]), unsafe_allow_html=True)
         placeholder.markdown(out["text"])
         status.update(
             label="Done" if not out["error"] else "Done with warnings",
@@ -122,6 +131,7 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
         return out
     render_citations(out["citations"])
     render_run_chips(out["meta"])
+    render_run_explainer(out["meta"])
     for f in out["security"]:
         box.warning(f"🛡️ {f}")
     meta = out["meta"]

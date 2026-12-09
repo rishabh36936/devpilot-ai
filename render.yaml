@@ -1,4 +1,4 @@
-# Free-tier deployment: Streamlit UI + FastAPI/MCP container + Render Postgres.
+# Free-tier deployment: FastAPI/MCP container + Render Postgres. The Streamlit UI runs on Streamlit Community Cloud.
 # Vector store: Qdrant Cloud (free 1 GB cluster) - Render's free disk is ephemeral, so Qdrant cannot live here.
 # Free web services sleep after 15 min idle (first request ~1 min); free Postgres expires after 30 days.
 databases:
@@ -35,20 +35,3 @@ services:
       - { key: QDRANT_URL, sync: false }
       - { key: QDRANT_API_KEY, sync: false }
       - { key: GITHUB_TOKEN, sync: false }
-
-  - type: web
-    name: devpilot-frontend
-    runtime: python
-    plan: free
-    region: oregon
-    buildCommand: pip install -r frontend/requirements.txt
-    startCommand: bash scripts/start_frontend.sh
-    healthCheckPath: /_stcore/health
-    envVars:
-      - { key: PYTHON_VERSION, value: 3.12.8 }
-      - { key: FRONTEND_AUTH_MODE, value: oidc }
-      - { key: BACKEND_URL, value: "https://devpilot-api.onrender.com" }
-      - { key: OIDC_REDIRECT_URI, value: "https://devpilot-frontend.onrender.com/oauth2callback" }
-      - { key: OIDC_CLIENT_ID, value: 144465265596-h7jr8gsl1p1pg80v900u73kibdbnh44o.apps.googleusercontent.com }
-      - { key: COOKIE_SECRET, generateValue: true }
-      - { key: GOOGLE_CLIENT_SECRET, sync: false }
