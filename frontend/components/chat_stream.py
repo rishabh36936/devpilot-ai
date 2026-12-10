@@ -82,7 +82,11 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
             elif e == "tool_result":
                 timeline.append(
                     tool_result_step(
-                        d["tool"], bool(d["ok"]), int(d.get("ms") or 0), int(d.get("evidence") or 0), d.get("error") or ""
+                        d["tool"],
+                        bool(d["ok"]),
+                        int(d.get("ms") or 0),
+                        int(d.get("evidence") or 0),
+                        d.get("error") or "",
                     )
                 )
             elif e == "retrieval":

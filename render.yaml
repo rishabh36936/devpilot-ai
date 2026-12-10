@@ -1,13 +1,9 @@
-# Free-tier deployment: FastAPI/MCP container + Render Postgres. The Streamlit UI runs on Streamlit Community Cloud.
-# Vector store: Qdrant Cloud (free 1 GB cluster) - Render's free disk is ephemeral, so Qdrant cannot live here.
-# Free web services sleep after 15 min idle (first request ~1 min); free Postgres expires after 30 days.
-databases:
-  - name: devpilot-db
-    plan: free
-    databaseName: devpilot
-    user: devpilot
-    region: oregon
-
+# 100% free deployment, no external accounts or paid databases:
+#   devpilot-api : FastAPI + MCP sidecar + bundled Qdrant server + SQLite (Docker, free plan)
+#   devpilot-ui  : Streamlit frontend (native Python runtime, free plan)
+# Free web services sleep after 15 min idle (first request ~1 min) and their disk is ephemeral: chat history and
+# indexed repos reset on redeploy/restart (re-indexing takes about a minute). For persistence, point DATABASE_URL at a
+# free Neon/Supabase Postgres and QDRANT_URL at Qdrant Cloud's free cluster.
 services:
   - type: web
     name: devpilot-api
@@ -21,6 +17,7 @@ services:
       - { key: DEVPILOT_ENV, value: production }
       - { key: AUTH_MODE, value: oidc }
       - { key: RUN_MIGRATIONS, value: "1" }
+      - { key: DATABASE_URL, value: "sqlite+aiosqlite:////data/devpilot.db" }
       - { key: OIDC_CLIENT_ID, value: 144465265596-h7jr8gsl1p1pg80v900u73kibdbnh44o.apps.googleusercontent.com }
       - { key: ADMIN_EMAILS, value: rishabhsharma88.rs@gmail.com }
       - { key: DEFAULT_ROLE, value: DEVELOPER }
@@ -29,9 +26,19 @@ services:
       - { key: EMBEDDING_DIM, value: "1536" }
       - { key: QDRANT_COLLECTION, value: devpilot_chunks_oai }
       - { key: INTERNAL_SIGNING_KEY, generateValue: true }
-      - key: DATABASE_URL
-        fromDatabase: { name: devpilot-db, property: connectionString }
+      - { key: CORS_ORIGINS, value: "https://devpilot-ui.onrender.com" }
+      - { key: ADMIN_USERNAME, sync: false }
+      - { key: ADMIN_PASSWORD_HASH, sync: false }
       - { key: OPENROUTER_API_KEY, sync: false }
-      - { key: QDRANT_URL, sync: false }
-      - { key: QDRANT_API_KEY, sync: false }
       - { key: GITHUB_TOKEN, sync: false }
+  - type: web
+    name: devpilot-ui
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install -r frontend/requirements.txt
+    startCommand: bash scripts/start_frontend.sh
+    envVars:
+      - { key: PYTHON_VERSION, value: "3.12.8" }
+      - { key: FRONTEND_AUTH_MODE, value: oidc }
+      - { key: BACKEND_URL, value: "https://devpilot-api.onrender.com" }

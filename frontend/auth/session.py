@@ -85,15 +85,24 @@ def _login_screen() -> None:
     elif auth_mode() == "otp":
         _otp_login()
     else:
-        st.write("Sign in with your organisation account.")
-        if st.button("Sign in with Google", type="primary"):
-            st.login(_provider())
-        _admin_login()
+        google = _google_configured()
+        if google:
+            st.write("Sign in with your organisation account.")
+            if st.button("Sign in with Google", type="primary"):
+                st.login(_provider())
+        _admin_login(expanded=not google)
 
 
-def _admin_login() -> None:
-    """Username + password for administrators; everyone else uses Google."""
-    with st.expander("Administrator sign in"):
+def _google_configured() -> bool:
+    with contextlib.suppress(Exception):
+        auth = st.secrets.get("auth", {})
+        return bool(auth.get("client_id") or auth.get("google", {}).get("client_id"))
+    return False
+
+
+def _admin_login(expanded: bool = False) -> None:
+    """Username + password for administrators; everyone else uses Google (when configured)."""
+    with st.expander("Administrator sign in", expanded=expanded):
         with st.form("admin_login_form"):
             user = st.text_input("Username", key="admin_user")
             pw = st.text_input("Password", type="password", key="admin_pw")
