@@ -17,3 +17,7 @@ node_modules/
 .devpilot_dev/
 *.db-shm
 *.db-wal
+
+# Document knowledge base (spec 002). Data lives on the backend host.
+data/chroma/
+data/docs/

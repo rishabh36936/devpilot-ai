@@ -86,6 +86,12 @@ class Settings(BaseSettings):
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     fastembed_cache_dir: str = ""
 
+    # --- document knowledge base (spec 002) --------------------------------
+    # Chroma persists on the backend host disk. Uploaded files are stored under docs_dir.
+    chroma_path: str = "data/chroma"
+    docs_dir: str = "data/docs"
+    docs_collection: str = "documents"
+
     # --- GitHub -------------------------------------------------------------
     github_token: SecretStr = SecretStr("")
     github_api_url: str = "https://api.github.com"
