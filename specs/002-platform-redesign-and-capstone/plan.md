@@ -9,7 +9,7 @@ Spec: specs/002-platform-redesign-and-capstone/spec.md
 | Vector store | Chroma, persistent on disk | Embedded, so no server to expose through the tunnel and the 10-minute setup stays simple. Used for documents. Existing Qdrant stays for GitHub code until a migration task. |
 | Embeddings | fastembed local ONNX model | No embedding API key; runs on the backend host. |
 | Chunking | Token-based, 300 to 800 tokens with overlap; page-aware for PDF | Capstone requirement. Symbol chunking stays for GitHub code. |
-| Chat model | Anthropic Claude via official SDK | Tool use and streaming. Key only in backend `.env`. |
+| Chat model | Existing OpenRouter provider (`backend/integrations/llm/openrouter.py`), model from `LLM_MODEL` | Already configured with `OPENROUTER_API_KEY`, supports tools and streaming. No new key or dependency. Changed from Anthropic during slice 2; the brief does not require Claude. |
 | Tools | calculator (AST-safe), read_document, document_metadata, weather (Open-Meteo, keyless) | Four tools; one external API as required. |
 | Frontend | React + TypeScript + Vite; production build served by FastAPI | Premium UI. Streamlit retired after parity. |
 | Auth | Existing OTP and admin login | Already built; required because the tunnel is public. |

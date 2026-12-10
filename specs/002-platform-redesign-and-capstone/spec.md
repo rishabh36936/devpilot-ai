@@ -76,6 +76,6 @@ The backend runs on the team's machine and is published through a tunnel. The sp
 ## Assumptions and open items
 
 - Embeddings use a local model via fastembed, so no embedding API key is required. The chosen model is confirmed in plan.md.
-- Chat model: Anthropic Claude via API key in the backend `.env`.
+- Chat model: the existing OpenRouter provider, using the `OPENROUTER_API_KEY` already in the backend `.env`.
 - Auth reuses the existing OTP and admin login in the backend.
 - Open: the uncommitted DevPilot constitution edit still says document ingestion is out of scope. That conflicts with this spec and must be reconciled before merge.

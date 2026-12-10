@@ -31,6 +31,16 @@ class StoreStats:
     chunks: int
 
 
+@dataclass(frozen=True)
+class Hit:
+    id: str
+    text: str
+    file: str
+    page: int  # 0 = no page
+    chunk_index: int
+    score: float  # cosine similarity, 1.0 = identical direction
+
+
 class ChromaDocStore:
     def __init__(self, path: str | Path, collection: str = "documents") -> None:
         Path(path).mkdir(parents=True, exist_ok=True)
@@ -76,3 +86,26 @@ class ChromaDocStore:
             return StoreStats(documents=0, chunks=0)
         metas = self._col.get(include=["metadatas"])["metadatas"] or []
         return StoreStats(documents=len({m["doc_hash"] for m in metas}), chunks=total)
+
+    def query(self, embedding: list[float], k: int) -> list[Hit]:
+        """Top-k chunks by cosine similarity. Each hit carries its score (1.0 = identical direction)."""
+        if self._col.count() == 0:
+            return []
+        res = self._col.query(
+            query_embeddings=[embedding], n_results=k, include=["documents", "metadatas", "distances"]
+        )  # type: ignore[list-item]
+        ids = res["ids"][0]
+        docs = res["documents"][0] or []
+        metas = res["metadatas"][0] or []
+        dists = res["distances"][0] or []
+        return [
+            Hit(
+                id=ids[i],
+                text=docs[i],
+                file=str(metas[i]["file"]),
+                page=int(metas[i]["page"]),
+                chunk_index=int(metas[i]["chunk_index"]),
+                score=1.0 - float(dists[i]),
+            )
+            for i in range(len(ids))
+        ]
