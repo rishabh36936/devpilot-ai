@@ -5,11 +5,13 @@ from __future__ import annotations
 import hashlib
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from backend import __version__
@@ -149,6 +151,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(auth_api.build_admin_router(), prefix="/api/v1")
     if settings.auth_mode == "otp":
         app.include_router(auth_api.build_otp_router(), prefix="/api/v1")
+
+    # The React app is built into web/dist and served here, so running needs no Node.
+    # Routing is hash-based, so one static mount is enough (no deep-link fallback needed).
+    web_dist = Path(__file__).resolve().parents[1] / "web" / "dist"
+    if web_dist.is_dir():
+        app.mount("/app", StaticFiles(directory=web_dist, html=True), name="web")
     return app
 
 

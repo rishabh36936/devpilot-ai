@@ -1,0 +1,23 @@
+# PROGRESS
+
+Branch: devpilot-redesign (branched from feature/docpilot, which holds the document-RAG slices 1 to 4).
+
+## Done (committed on feature/docpilot)
+- Slice 1: document ingestion (parsers, chunker, stable IDs, idempotent upsert). Commit 794a9bc.
+- Slice 2: retrieval with a relevance gate, grounded and cited answers. Commit 140c05f.
+- Slice 3: tools and the agent loop (calculator, read_document, document_metadata, get_weather). Commit f8031fb.
+- Slice 4: knowledge-base API with streamed ask, auth, and upload limits. Commit 2f5918e.
+
+## In progress (uncommitted)
+- Slice 5: React UI in web/ (shell, chat, knowledge base, overview, tools, history, settings).
+  Builds with vite. Backend serves web/dist at /app. Not yet verified in a browser.
+
+## Decisions
+- Vector store: the brief lists Qdrant. Document vectors were built on Chroma (slices 1 to 4).
+  Plan: migrate document vectors to Qdrant, which DevPilot already runs. Tracked as a task.
+- Chat LLM: existing OpenRouter provider (no new key).
+
+## Next
+1. Audit (docs/AUDIT.md) and Spec Kit artifacts for the full brief.
+2. Verify the UI in a browser (Playwright), then commit slice 5.
+3. Qdrant migration for documents, then the P0 vertical slice.
