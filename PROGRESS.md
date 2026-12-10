@@ -8,9 +8,15 @@ Branch: devpilot-redesign (branched from feature/docpilot, which holds the docum
 - Slice 3: tools and the agent loop (calculator, read_document, document_metadata, get_weather). Commit f8031fb.
 - Slice 4: knowledge-base API with streamed ask, auth, and upload limits. Commit 2f5918e.
 
-## In progress (uncommitted)
-- Slice 5: React UI in web/ (shell, chat, knowledge base, overview, tools, history, settings).
-  Builds with vite. Backend serves web/dist at /app. Not yet verified in a browser.
+## Slice 5 (committed as cd8b5ba, partly verified)
+- React UI in web/ (shell, chat, knowledge base, overview, tools, history, settings).
+  Builds with vite. Backend serves web/dist at /app. Browser checks are partial (see below).
+
+## Since the last update (2026-12-10)
+- Public GitHub access no longer depends on a valid token. A rejected token falls back to anonymous (commit 28df1db).
+- Grounded chat over the existing index verified end to end, with citations (see TEST_REPORT.md).
+- Non-live suite: 312 passed. Web build passes. Details in TEST_REPORT.md.
+- Blocker still open: the configured GitHub token is expired, so private repos and live indexing need a new token (BLOCKERS.md).
 
 ## Decisions
 - Vector store: the brief lists Qdrant. Document vectors were built on Chroma (slices 1 to 4).
@@ -18,9 +24,11 @@ Branch: devpilot-redesign (branched from feature/docpilot, which holds the docum
 - Chat LLM: existing OpenRouter provider (no new key).
 
 ## Next
-1. Audit (docs/AUDIT.md) and Spec Kit artifacts for the full brief.
-2. Verify the UI in a browser (Playwright), then commit slice 5.
-3. Qdrant migration for documents, then the P0 vertical slice.
+1. Decide the platform UI: Streamlit (brief, and the app already deployed) vs React (slice 5). Blocks further UI work.
+2. Replace the expired GitHub token in the local `.env`, then re-run connect and index for a private repo.
+3. Playwright checks for upload, tool-call cards, history, and 768/1280/1920 px.
+4. Ollama and an OpenTelemetry collector in docker-compose (both listed in the brief, neither present).
+5. Remaining deliverables: FINAL_REPORT.md, docs/DEMO.md, docs/CODE_TOUR.md.
 
 ## Verified in browser (Chrome via Playwright, local backend on SQLite fallback)
 - Sign-in page renders dark theme; no console errors.
