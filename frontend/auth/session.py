@@ -108,7 +108,7 @@ def _admin_login(expanded: bool = False) -> None:
             pw = st.text_input("Password", type="password", key="admin_pw")
             if st.form_submit_button("Sign in as admin"):
                 try:
-                    res = get_api().admin_login(user.strip(), pw)
+                    res = get_api().admin_login(user.strip(), pw.strip())
                     st.session_state["admin_token"] = res["access_token"]
                     st.rerun()
                 except ApiError as e:
