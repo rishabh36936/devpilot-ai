@@ -21,3 +21,9 @@ Branch: devpilot-redesign (branched from feature/docpilot, which holds the docum
 1. Audit (docs/AUDIT.md) and Spec Kit artifacts for the full brief.
 2. Verify the UI in a browser (Playwright), then commit slice 5.
 3. Qdrant migration for documents, then the P0 vertical slice.
+
+## Verified in browser (Chrome via Playwright, local backend on SQLite fallback)
+- Sign-in page renders dark theme; no console errors.
+- Dev sign-in as viewer, then chat: question with no documents returns "I couldn't find this in the knowledge base."
+- 375px: no horizontal overflow on the shell.
+- Not yet verified: upload flow in the browser, tool-call cards in the UI, responsive at 768/1280/1920, drawer, history, KB page.
