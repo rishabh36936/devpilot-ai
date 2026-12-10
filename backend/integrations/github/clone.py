@@ -62,6 +62,21 @@ async def shallow_clone(settings: Settings, full_name: str, ref: str, *, timeout
         f"https://github.com/{owner}/{name}.git",
         str(dest),
     ]
+    try:
+        await _run_git(cmd, env, timeout_s)
+    except GitHubError:
+        if "GIT_CONFIG_COUNT" not in env:
+            raise
+        # A rejected token fails even public clones. Retry anonymously; the private-repo error is then the real one.
+        log.warning("clone_token_failed_retrying_anonymous", repo=full_name)
+        await asyncio.to_thread(_prepare_dest, settings.clone_dir, owner, name, ref)
+        anon_env = {k: v for k, v in env.items() if not k.startswith("GIT_CONFIG_")}
+        await _run_git(cmd, anon_env, timeout_s)
+    log.info("cloned", repo=full_name, ref=ref)
+    return dest
+
+
+async def _run_git(cmd: list[str], env: dict[str, str], timeout_s: int) -> None:
     proc = await asyncio.create_subprocess_exec(
         *cmd, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
     )
@@ -74,5 +89,3 @@ async def shallow_clone(settings: Settings, full_name: str, ref: str, *, timeout
         from backend.core.secrets_scan import redact
 
         raise GitHubError("git clone failed: " + redact(err.decode(errors="replace"))[:300])
-    log.info("cloned", repo=full_name, ref=ref)
-    return dest

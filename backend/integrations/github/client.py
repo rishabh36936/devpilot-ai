@@ -37,6 +37,7 @@ class GitHubClient:
         self._cache: dict[Any, tuple[float, httpx.Response]] = {}
         self.rate_remaining: int | None = None
         self.rate_reset: int | None = None
+        self._token_rejected = False  # set when GitHub answers 401 to a configured token
 
     # -- core -------------------------------------------------------------------
     def _headers(self) -> dict[str, str]:
@@ -46,7 +47,9 @@ class GitHubClient:
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "devpilot-ai",
         }
-        if tok:  # optional: public repositories work unauthenticated (60 requests/hour); a token raises the limit
+        # Optional: public repositories work unauthenticated (60 requests/hour); a token raises the limit.
+        # Once GitHub has rejected the configured token, requests go anonymous (see _request_uncached).
+        if tok and not self._token_rejected:
             headers["Authorization"] = f"Bearer {tok}"
         return headers
 
@@ -108,6 +111,11 @@ class GitHubClient:
                     f"GitHub resource not found or not visible to the configured token: {path.split('?')[0]}"
                 )
             if r.status_code == 401:
+                if "Authorization" in self._headers() and not self._token_rejected:
+                    # A bad token makes GitHub refuse even public repos. Drop it and retry anonymously.
+                    self._token_rejected = True
+                    log.warning("github_token_rejected_falling_back_to_anonymous")
+                    continue
                 raise GitHubError("GitHub token is invalid or expired (401)", detail={"status": 401})
             if r.status_code >= 500:
                 last_err = f"HTTP {r.status_code}"
