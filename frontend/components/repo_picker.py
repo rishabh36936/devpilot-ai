@@ -26,7 +26,7 @@ def repo_picker(sess: Session, *, container: object = None, key: str = "") -> tu
     try:
         branches = [b["name"] for b in sess.api.branches(repo)]
     except ApiError as e:
-        box.warning(f"Branches unavailable: {e.message}")  # type: ignore[attr-defined]
+        box.caption(f"Branch list unavailable ({e.message}); using the default branch.")  # type: ignore[attr-defined]
         branches = [default]
     bcur = st.session_state.get("branch_for") == repo and st.session_state.get("branch")
     bidx = branches.index(bcur) if bcur in branches else (branches.index(default) if default in branches else 0)

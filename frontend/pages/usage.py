@@ -65,14 +65,14 @@ def _render(data: dict, *, workspace: bool) -> None:
         return
     a, b = st.columns([3, 2])
     with a:
-        st.plotly_chart(charts.usage_by_day_chart(data["by_day"]), use_container_width=True)
+        st.plotly_chart(charts.usage_by_day_chart(data["by_day"]), use_container_width=True, key="usage_day")
     with b:
-        st.plotly_chart(charts.usage_tier_donut(data["by_tier"]), use_container_width=True)
+        st.plotly_chart(charts.usage_tier_donut(data["by_tier"]), use_container_width=True, key="usage_tier")
     c, d = st.columns(2)
     with c:
-        st.plotly_chart(charts.usage_model_bar(data["by_model"]), use_container_width=True)
+        st.plotly_chart(charts.usage_model_bar(data["by_model"]), use_container_width=True, key="usage_model")
     with d:
-        st.plotly_chart(charts.usage_purpose_bar(data["by_purpose"]), use_container_width=True)
+        st.plotly_chart(charts.usage_purpose_bar(data["by_purpose"]), use_container_width=True, key="usage_purpose")
     st.markdown("### Model routing")
     m = data["models"]
     st.markdown(

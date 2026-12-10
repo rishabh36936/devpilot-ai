@@ -15,11 +15,14 @@ from typing import Any
 import httpx
 
 from backend.core.config import Settings
-from backend.core.errors import ConfigurationError, GitHubError, GitHubRateLimited, NotFound
+from backend.core.errors import GitHubError, GitHubRateLimited, NotFound
 from backend.core.safety import parse_repo_full_name, safe_repo_path, validate_ref
 from backend.observability.logging import get_logger
 
 log = get_logger("github")
+
+
+CACHE_TTL_S = 600.0
 
 
 class GitHubClient:
@@ -31,25 +34,45 @@ class GitHubClient:
             timeout=httpx.Timeout(30.0, connect=10.0),
             follow_redirects=False,
         )
+        self._cache: dict[Any, tuple[float, httpx.Response]] = {}
         self.rate_remaining: int | None = None
         self.rate_reset: int | None = None
 
     # -- core -------------------------------------------------------------------
     def _headers(self) -> dict[str, str]:
         tok = self.s.github_token.get_secret_value()
-        if not tok:
-            raise ConfigurationError(
-                "GITHUB_TOKEN is not set. Create a fine-grained PAT (read-only: Contents, Metadata, Pull requests, "
-                "Issues, Actions) and set GITHUB_TOKEN in the backend environment."
-            )
-        return {
-            "Authorization": f"Bearer {tok}",
+        headers = {
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "devpilot-ai",
         }
+        if tok:  # optional: public repositories work unauthenticated (60 requests/hour); a token raises the limit
+            headers["Authorization"] = f"Bearer {tok}"
+        return headers
 
     async def _request(
+        self, method: str, path: str, *, params: dict[str, Any] | None = None, raw: bool = False
+    ) -> httpx.Response:
+        """GET responses are cached briefly (unauthenticated GitHub allows only 60 calls/hour, and the UI re-reads
+        branches/metadata on every click). When rate-limited, a stale cached copy is served instead of failing."""
+        if method != "GET" or raw:
+            return await self._request_uncached(method, path, params=params, raw=raw)
+        key = (path, tuple(sorted((params or {}).items())))
+        hit = self._cache.get(key)
+        if hit and time.monotonic() - hit[0] < CACHE_TTL_S:
+            return hit[1]
+        try:
+            r = await self._request_uncached(method, path, params=params, raw=raw)
+        except GitHubRateLimited:
+            if hit:
+                return hit[1]
+            raise
+        if len(self._cache) > 500:
+            self._cache.clear()
+        self._cache[key] = (time.monotonic(), r)
+        return r
+
+    async def _request_uncached(
         self, method: str, path: str, *, params: dict[str, Any] | None = None, raw: bool = False
     ) -> httpx.Response:
         last_err = ""
