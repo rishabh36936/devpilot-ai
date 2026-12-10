@@ -21,3 +21,9 @@ node_modules/
 # Document knowledge base (spec 002). Data lives on the backend host.
 data/qdrant/
 data/docs/
+
+# Runtime data (vectors, uploads, history) and web build output
+data/
+web/dist/
+web/node_modules/
+web/tsconfig.tsbuildinfo
