@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
-from backend.docstore.chroma_store import Hit
+from backend.docstore.qdrant_store import Hit
 from backend.retrieve.search import Retrieval
 
 log = logging.getLogger(__name__)

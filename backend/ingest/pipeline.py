@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from backend.docstore.chroma_store import ChromaDocStore, ChunkRecord
+from backend.docstore.qdrant_store import ChunkRecord, QdrantDocStore
 from backend.ingest.chunker import chunk_pages
 from backend.ingest.ids import chunk_id, content_hash
 from backend.ingest.parsers import SUPPORTED_SUFFIXES, ParseError, parse_file
@@ -32,7 +32,7 @@ class IngestResult:
     detail: str = ""
 
 
-async def ingest_file(path: Path, store: ChromaDocStore, embedder: DenseEmbedder) -> IngestResult:
+async def ingest_file(path: Path, store: QdrantDocStore, embedder: DenseEmbedder) -> IngestResult:
     name = path.name
     doc_hash = content_hash(await asyncio.to_thread(path.read_bytes))
 
@@ -74,7 +74,7 @@ def _supported_files(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES)
 
 
-async def ingest_directory(root: Path, store: ChromaDocStore, embedder: DenseEmbedder) -> list[IngestResult]:
+async def ingest_directory(root: Path, store: QdrantDocStore, embedder: DenseEmbedder) -> list[IngestResult]:
     files = await asyncio.to_thread(_supported_files, root)
     results: list[IngestResult] = []
     for path in files:

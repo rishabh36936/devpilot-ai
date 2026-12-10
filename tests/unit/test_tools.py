@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from backend.docstore.chroma_store import ChromaDocStore, ChunkRecord
+from backend.docstore.qdrant_store import ChunkRecord, QdrantDocStore
 from backend.tools.calculator import calculate
 from backend.tools.documents import build_document_tools
 from backend.tools.registry import ToolRegistry, ToolSpec
@@ -70,12 +70,12 @@ async def test_registry_success_records_duration_and_output():
     assert result.duration_ms >= 0
 
 
-def _store(tmp_path) -> ChromaDocStore:
-    store = ChromaDocStore(tmp_path / "chroma", collection="tools_test")
+def _store(tmp_path) -> QdrantDocStore:
+    store = QdrantDocStore(tmp_path / "chroma", collection="tools_test")
     store.upsert(
         [
             ChunkRecord(
-                id="a0",
+                id="00000000-0000-4000-8000-000000000001",
                 text="Intro text.",
                 embedding=[1.0, 0.0, 0.0, 0.0],
                 file="guide.pdf",
@@ -84,7 +84,7 @@ def _store(tmp_path) -> ChromaDocStore:
                 chunk_index=0,
             ),
             ChunkRecord(
-                id="a1",
+                id="00000000-0000-4000-8000-000000000002",
                 text="Page two text.",
                 embedding=[0.0, 1.0, 0.0, 0.0],
                 file="guide.pdf",
@@ -93,7 +93,7 @@ def _store(tmp_path) -> ChromaDocStore:
                 chunk_index=1,
             ),
             ChunkRecord(
-                id="n0",
+                id="00000000-0000-4000-8000-000000000003",
                 text="Plain notes.",
                 embedding=[0.0, 0.0, 1.0, 0.0],
                 file="notes.md",

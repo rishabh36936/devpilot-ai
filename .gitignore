@@ -19,5 +19,5 @@ node_modules/
 *.db-wal
 
 # Document knowledge base (spec 002). Data lives on the backend host.
-data/chroma/
+data/qdrant/
 data/docs/

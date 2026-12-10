@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.core.config import Settings, get_settings
-from backend.docstore.chroma_store import ChromaDocStore
+from backend.docstore.qdrant_store import QdrantDocStore
 from backend.rag.embeddings import DenseEmbedder, build_dense
 from backend.tools.calculator import calculate
 from backend.tools.documents import build_document_tools
@@ -41,7 +41,7 @@ def _calculator_spec() -> ToolSpec:
 @dataclass
 class KnowledgeBase:
     settings: Settings
-    store: ChromaDocStore
+    store: QdrantDocStore
     registry: ToolRegistry
     _embedder: DenseEmbedder | None = field(default=None, repr=False)
     _llm: Any = field(default=None, repr=False)
@@ -54,7 +54,7 @@ class KnowledgeBase:
 
     @property
     def history_path(self) -> Path:
-        path = Path(self.settings.chroma_path).parent / "kb_history.jsonl"
+        path = Path(self.settings.qdrant_docs_path).parent / "kb_history.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -87,7 +87,7 @@ class KnowledgeBase:
 
 def build_kb(settings: Settings) -> KnowledgeBase:
     """Wire the store and the tool registry for these settings. Embedder and LLM stay lazy."""
-    store = ChromaDocStore(settings.chroma_path, settings.docs_collection)
+    store = QdrantDocStore(settings.qdrant_docs_path, settings.docs_collection, settings.qdrant_docs_url)
     registry = ToolRegistry()
     for spec in build_document_tools(store):
         registry.register(spec)

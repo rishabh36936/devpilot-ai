@@ -88,7 +88,9 @@ class Settings(BaseSettings):
 
     # --- document knowledge base (spec 002) --------------------------------
     # Chroma persists on the backend host disk. Uploaded files are stored under docs_dir.
-    chroma_path: str = "data/chroma"
+    qdrant_docs_path: str = "data/qdrant"
+    # Empty = embedded local mode (no server). Set to a Qdrant server URL to use one.
+    qdrant_docs_url: str = ""
     docs_dir: str = "data/docs"
     docs_collection: str = "documents"
 

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from backend.core.config import Settings
-from backend.docstore.chroma_store import ChromaDocStore
+from backend.docstore.qdrant_store import QdrantDocStore
 from backend.ingest.pipeline import ingest_directory
 from backend.rag.embeddings import build_dense
 from backend.retrieve.search import retrieve
@@ -39,7 +39,7 @@ OUT_OF_SCOPE = [
 def indexed(tmp_path_factory):
     settings = Settings()
     embedder = build_dense(settings)
-    store = ChromaDocStore(tmp_path_factory.mktemp("chroma"), collection="test_retrieval")
+    store = QdrantDocStore(tmp_path_factory.mktemp("chroma"), collection="test_retrieval")
     results = asyncio.run(ingest_directory(KB, store, embedder))
     assert all(r.status == "indexed" for r in results), results
     return store, embedder

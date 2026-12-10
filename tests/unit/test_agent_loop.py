@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.agent.loop import MAX_TOOL_CALLS, run_agent
-from backend.docstore.chroma_store import Hit
+from backend.docstore.qdrant_store import Hit
 from backend.integrations.llm.base import LLMResponse, ToolCallRequest
 from backend.retrieve.search import Retrieval
 from backend.tools.calculator import calculate

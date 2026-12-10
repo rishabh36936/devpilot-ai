@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from backend.docstore.chroma_store import ChromaDocStore, Hit
+from backend.docstore.qdrant_store import Hit, QdrantDocStore
 from backend.rag.embeddings import DenseEmbedder
 
 TOP_K = 5
@@ -26,7 +26,7 @@ class Retrieval:
 
 async def retrieve(
     question: str,
-    store: ChromaDocStore,
+    store: QdrantDocStore,
     embedder: DenseEmbedder,
     *,
     top_k: int = TOP_K,

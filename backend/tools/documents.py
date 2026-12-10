@@ -8,18 +8,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.docstore.chroma_store import ChromaDocStore
+from backend.docstore.qdrant_store import QdrantDocStore
 from backend.tools.registry import ToolSpec
 
 MAX_READ_CHARS = 4000
 
 
-def _available(store: ChromaDocStore) -> str:
+def _available(store: QdrantDocStore) -> str:
     names = [row["file"] for row in store.file_summaries()]
     return ", ".join(names) if names else "none (the knowledge base is empty)"
 
 
-def build_document_tools(store: ChromaDocStore) -> list[ToolSpec]:
+def build_document_tools(store: QdrantDocStore) -> list[ToolSpec]:
     def read_document(file: str, page: int | None = None) -> dict[str, Any]:
         chunks = store.chunks_for_file(file)
         if not chunks:

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from docx import Document
 
-from backend.docstore.chroma_store import ChromaDocStore
+from backend.docstore.qdrant_store import QdrantDocStore
 from backend.ingest.pipeline import ingest_directory
 
 
@@ -27,7 +27,7 @@ class FakeEmbedder:
 
 
 @pytest.fixture
-def workspace(tmp_path: Path) -> tuple[Path, ChromaDocStore]:
+def workspace(tmp_path: Path) -> tuple[Path, QdrantDocStore]:
     docs = tmp_path / "docs"
     docs.mkdir()
     body = "\n\n".join("Section " + str(i) + ". " + "alpha beta gamma " * 60 for i in range(12))
@@ -37,7 +37,7 @@ def workspace(tmp_path: Path) -> tuple[Path, ChromaDocStore]:
     for i in range(10):
         word_doc.add_paragraph("Paragraph " + str(i) + ". " + "delta epsilon zeta " * 50)
     word_doc.save(docs / "report.docx")
-    return docs, ChromaDocStore(tmp_path / "chroma", collection="test_documents")
+    return docs, QdrantDocStore(tmp_path / "chroma", collection="test_documents")
 
 
 async def test_ingest_twice_does_not_duplicate(workspace):

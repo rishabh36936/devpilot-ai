@@ -15,14 +15,14 @@ import sys
 from pathlib import Path
 
 from backend.core.config import Settings
-from backend.docstore.chroma_store import ChromaDocStore
+from backend.docstore.qdrant_store import QdrantDocStore
 from backend.ingest.pipeline import ingest_directory
 from backend.rag.embeddings import build_dense
 
 
 async def _run(directory: Path) -> int:
     settings = Settings()
-    store = ChromaDocStore(settings.chroma_path, settings.docs_collection)
+    store = QdrantDocStore(settings.qdrant_docs_path, settings.docs_collection, settings.qdrant_docs_url)
     embedder = build_dense(settings)
     results = await ingest_directory(directory, store, embedder)
 

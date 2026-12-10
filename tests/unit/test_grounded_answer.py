@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from backend.answer.grounded import ERROR_TEXT, NOT_FOUND, answer_question, build_messages, check_citations
-from backend.docstore.chroma_store import Hit
+from backend.docstore.qdrant_store import Hit
 from backend.retrieve.search import Retrieval
 
 

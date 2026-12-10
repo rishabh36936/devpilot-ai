@@ -20,8 +20,7 @@ dependencies = [
   "fastmcp==3.4.13",
   "qdrant-client==1.20.0",
   "fastembed==0.9.1",
-  # Document RAG (spec 002): Chroma vector store, PDF and DOCX parsing.
-  "chromadb==1.5.9",
+  # Document RAG (spec 002): PDF and DOCX parsing (vectors use the Qdrant client already pinned above).
   "pypdf==7.3.1",
   "python-docx==1.2.0",
   "rank-bm25==0.2.2",

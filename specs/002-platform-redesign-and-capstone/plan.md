@@ -6,7 +6,7 @@ Spec: specs/002-platform-redesign-and-capstone/spec.md
 
 | Area | Decision | Reason |
 |---|---|---|
-| Vector store | Chroma, persistent on disk | Embedded, so no server to expose through the tunnel and the 10-minute setup stays simple. Used for documents. Existing Qdrant stays for GitHub code until a migration task. |
+| Vector store | Qdrant (embedded local mode by default; server mode via QDRANT_DOCS_URL) | Brief requires Qdrant. Replaces the earlier Chroma choice (migrated in redesign). Same deterministic IDs and upsert. |
 | Embeddings | fastembed local ONNX model | No embedding API key; runs on the backend host. |
 | Chunking | Token-based, 300 to 800 tokens with overlap; page-aware for PDF | Capstone requirement. Symbol chunking stays for GitHub code. |
 | Chat model | Existing OpenRouter provider (`backend/integrations/llm/openrouter.py`), model from `LLM_MODEL` | Already configured with `OPENROUTER_API_KEY`, supports tools and streaming. No new key or dependency. Changed from Anthropic during slice 2; the brief does not require Claude. |

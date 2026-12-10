@@ -38,7 +38,7 @@ class ScriptedLLM:
 def kb(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     settings = Settings(
-        chroma_path=str(tmp_path / "chroma"), docs_dir=str(tmp_path / "docs"), docs_collection="api_test"
+        qdrant_docs_path=str(tmp_path / "chroma"), docs_dir=str(tmp_path / "docs"), docs_collection="api_test"
     )
     instance = build_kb(settings)
     instance._embedder = FakeEmbedder()
