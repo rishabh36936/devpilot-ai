@@ -14,6 +14,7 @@ PAGES = {
     "chat": "AI Engineering Chat",
     "repo_explorer": "Repository Explorer",
     "knowledge_base": "RAG Knowledge Base",
+    "documents": "Documents",
     "bug_investigation": "Bug Investigation",
     "code_review": "Code Review",
     "cicd": "CI/CD Intelligence",

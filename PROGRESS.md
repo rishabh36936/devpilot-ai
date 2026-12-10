@@ -24,7 +24,7 @@ Branch: devpilot-redesign (branched from feature/docpilot, which holds the docum
 - Chat LLM: existing OpenRouter provider (no new key).
 
 ## Next
-1. Decide the platform UI: Streamlit (brief, and the app already deployed) vs React (slice 5). Blocks further UI work.
+1. Platform UI: Streamlit (decided by the user, 2026-12-10). The React app in web/ is not the platform UI. Document upload, library, and grounded ask are now in frontend/pages/documents.py.
 2. Replace the expired GitHub token in the local `.env`, then re-run connect and index for a private repo.
 3. Playwright checks for upload, tool-call cards, history, and 768/1280/1920 px.
 4. Ollama and an OpenTelemetry collector in docker-compose (both listed in the brief, neither present).

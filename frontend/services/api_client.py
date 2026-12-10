@@ -10,6 +10,7 @@ import os
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -232,6 +233,32 @@ class ApiClient:
 
     def rag_stats(self) -> dict:
         return self.request("GET", "/rag/stats")
+
+    # -- document knowledge base (uploads, library, grounded ask) ---------------------------
+    def kb_stats(self) -> dict:
+        return self.request("GET", "/kb/stats")
+
+    def kb_documents(self) -> list[dict]:
+        return self.request("GET", "/kb/documents")["documents"]
+
+    def kb_upload(self, name: str, data: bytes) -> dict:
+        try:
+            r = httpx.post(
+                f"{self.base_url}/api/v1/kb/documents",
+                headers=self._headers(),
+                files={"file": (name, data)},
+                timeout=max(self._timeout, 120.0),
+            )
+        except httpx.HTTPError as e:
+            raise ApiError(0, "unreachable", f"{type(e).__name__}: {e}") from e
+        self._raise(r)
+        return r.json()
+
+    def kb_delete(self, name: str) -> dict:
+        return self.request("DELETE", f"/kb/documents/{quote(name, safe='')}")
+
+    def kb_ask(self, question: str) -> Iterator[StreamItem]:
+        return self.stream("/kb/ask", {"question": question})
 
     # -- overview / ops -------------------------------------------------------------------
     def overview(self) -> dict:
