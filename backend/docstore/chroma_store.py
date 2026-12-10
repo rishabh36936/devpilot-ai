@@ -87,6 +87,39 @@ class ChromaDocStore:
         metas = self._col.get(include=["metadatas"])["metadatas"] or []
         return StoreStats(documents=len({m["doc_hash"] for m in metas}), chunks=total)
 
+    def chunks_for_file(self, file: str) -> list[Hit]:
+        """All chunks of one file in document order. Score is 1.0 because no query was run."""
+        found = self._col.get(where={"file": file}, include=["documents", "metadatas"])
+        rows = [
+            Hit(
+                id=found["ids"][i],
+                text=(found["documents"] or [])[i] or "",
+                file=str(m["file"]),
+                page=int(m["page"]),
+                chunk_index=int(m["chunk_index"]),
+                score=1.0,
+            )
+            for i, m in enumerate(found["metadatas"] or [])
+        ]
+        return sorted(rows, key=lambda h: h.chunk_index)
+
+    def file_summaries(self) -> list[dict[str, Any]]:
+        """One row per indexed file: name, chunk count, page count (0 if no pages), content hash."""
+        found = self._col.get(include=["metadatas"])
+        by_file: dict[str, dict[str, Any]] = {}
+        for m in found["metadatas"] or []:
+            row = by_file.setdefault(
+                str(m["file"]),
+                {"file": str(m["file"]), "chunks": 0, "pages": set(), "doc_hash": str(m["doc_hash"])},
+            )
+            row["chunks"] += 1
+            if int(m["page"]):
+                row["pages"].add(int(m["page"]))
+        out = []
+        for row in sorted(by_file.values(), key=lambda r: r["file"]):
+            out.append({**row, "pages": len(row["pages"])})
+        return out
+
     def query(self, embedding: list[float], k: int) -> list[Hit]:
         """Top-k chunks by cosine similarity. Each hit carries its score (1.0 = identical direction)."""
         if self._col.count() == 0:
