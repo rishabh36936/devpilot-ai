@@ -27,3 +27,10 @@ Branch: devpilot-redesign (branched from feature/docpilot, which holds the docum
 - Dev sign-in as viewer, then chat: question with no documents returns "I couldn't find this in the knowledge base."
 - 375px: no horizontal overflow on the shell.
 - Not yet verified: upload flow in the browser, tool-call cards in the UI, responsive at 768/1280/1920, drawer, history, KB page.
+
+## Session update (2026-12-10)
+- Migrated document vectors to Qdrant (commit e52f804). Non-live suite: 231 passed in the feature set.
+- Repo-wide non-live baseline: 310 passed, 6 deselected.
+- docs/AUDIT.md written: existing LangGraph supervisor, MCP server, Qdrant hybrid retrieval, RBAC, and Streamlit pages already exist.
+- Gaps: Ollama and an OTel collector are not in compose; no live run of GitHub or LLM; Postgres credentials rejected.
+- Decision needed: Streamlit (brief) vs React for the platform UI. The React app currently covers only the document knowledge base.
