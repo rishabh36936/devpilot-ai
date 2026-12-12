@@ -18,8 +18,8 @@ from backend import __version__
 from backend.api import auth as auth_api
 from backend.api import kb_user as kb_user_api
 from backend.api import mcp_user as mcp_user_api
-from backend.api import usage as usage_api
 from backend.api import settings_history
+from backend.api import usage as usage_api
 from backend.api.router import api_router
 from backend.core.config import Settings, get_settings
 from backend.core.errors import DevPilotError
