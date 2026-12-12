@@ -8,7 +8,7 @@ _Verified against live docs/APIs on 2026-12-07. Items marked **(verified)** were
  Browser ──► Streamlit Community Cloud  (frontend only; native OIDC; holds NO backend secrets)
                 │  HTTPS, Authorization: Bearer <OIDC ID token>   (SSE for streaming)
                 ▼
-        Hugging Face Space (Docker, CPU basic: 2 vCPU / 16 GB, free)   (verified)
+        Any free Docker host (one image: backend + MCP + bundled Qdrant)
         ┌──────────────────────────────────────────────────────────┐
         │ FastAPI :7860  (RBAC, repo ACL, audit, rate limit, SSE)   │
         │   └─ LangGraph agents ──► MCP client ─(loopback HTTP)─┐   │
@@ -16,19 +16,18 @@ _Verified against live docs/APIs on 2026-12-07. Items marked **(verified)** were
         │ fastembed ONNX: bge-small embedder + MiniLM cross-encoder  │
         └──────┬───────────────┬──────────────────┬─────────────────┘
                ▼               ▼                  ▼
-        Neon/Supabase     Qdrant Cloud free    OpenRouter (:free models)  GitHub API (PAT)
-        PostgreSQL        (1 GB cluster)
+        SQLite file      Qdrant (bundled)     OpenRouter (:free models)  GitHub API (PAT)
 ```
 
-Why Hugging Face Spaces and not Render: Render's free web service is 512 MB RAM and spins down after
-15 min idle (verified); the ONNX embedder + cross-encoder plus the app need more than 512 MB. HF
-CPU-basic gives 2 vCPU/16 GB, but only one public port (7860) and ephemeral disk, so: state lives in
-Neon/Qdrant Cloud, and the MCP server runs as a loopback sidecar in the same container (still an
-independent process speaking real MCP over HTTP — not a Python import). Spaces sleep when idle; first
-request wakes them.
+Decisions (2026-12-12, supersede the diagram above where they differ):
+- No Render, no Vercel, no Hugging Face Spaces (PRO required). The backend image runs on any free Docker host.
+- SQLite is the only database (`DATABASE_URL=sqlite+aiosqlite:////data/devpilot.db`). Postgres is removed from compose.
+- Vector DB: Qdrant (bundled in the image, or local embedded mode when `QDRANT_URL` is empty).
+- MCP server runs as a separate process on its own port and speaks real MCP over HTTP.
+- Google OIDC is deferred. Dev login is the testing auth mode until Google credentials are added.
 
-Local dev: `docker-compose.yml` runs frontend, backend, mcp, postgres, qdrant with health checks and volumes.
-Dev/test without Docker: SQLite (aiosqlite) + Qdrant local-path mode, selected by env only.
+Local dev: `docker-compose.yml` runs frontend, backend, mcp and qdrant with health checks and volumes.
+Without Docker: SQLite plus Qdrant embedded mode, selected by env only (`QDRANT_URL=`).
 
 ## 2. Components & boundaries
 

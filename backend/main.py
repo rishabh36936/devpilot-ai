@@ -91,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def request_context(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         tid = request.headers.get("x-trace-id", "")[:32] or new_trace_id()
         trace_id_var.set(tid)
-        if request.url.path not in ("/health", "/health/ready"):
+        if request.url.path not in ("/health", "/healthz", "/health/ready"):
             who = request.headers.get("authorization") or (request.client.host if request.client else "anon")
             ok, retry = limiter.check(hashlib.sha256(who.encode()).hexdigest()[:24])
             if not ok:
@@ -137,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=500,
         )
 
+    @app.get("/healthz", response_model=HealthOut, tags=["health"])
     @app.get("/health", response_model=HealthOut, tags=["health"])
     async def health() -> HealthOut:
         """Liveness + dependency summary. Never leaks secrets; reports only configured/not."""
