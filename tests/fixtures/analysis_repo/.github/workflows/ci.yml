@@ -1,0 +1,13 @@
+name: ci
+on: pull_request_target
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@main
+      - run: pip install -r requirements.txt
+      - run: echo ${{ secrets.DEPLOY_TOKEN }}
+      - run: curl -s https://example.invalid/install.sh | sh

@@ -475,6 +475,7 @@ def _run(r: dict[str, Any]) -> dict[str, Any]:
         "run_attempt": r.get("run_attempt", 1),
         "url": r.get("html_url", ""),
         "created_at": r.get("created_at"),
+        "run_started_at": r.get("run_started_at"),
         "updated_at": r.get("updated_at"),
         "actor": (r.get("actor") or {}).get("login", ""),
         "workflow_id": r.get("workflow_id"),
