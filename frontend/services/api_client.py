@@ -217,6 +217,34 @@ class ApiClient:
     def indexed_files(self, repo: str, branch: str) -> list[dict]:
         return self.request("GET", f"/repos/{repo}/indexed-files", params={"branch": branch})
 
+    def explorer_overview(self, repo: str, branch: str) -> dict:
+        return self.request("GET", f"/repos/{repo}/explorer/overview", params={"branch": branch}, timeout=60)
+
+    def explorer_graph(self, repo: str, branch: str, max_files: int = 300) -> dict:
+        return self.request(
+            "GET", f"/repos/{repo}/explorer/graph", params={"branch": branch, "max_files": max_files}, timeout=120
+        )
+
+    def explorer_hotspots(self, repo: str, branch: str, sample: int = 30) -> dict:
+        return self.request(
+            "GET", f"/repos/{repo}/explorer/hotspots", params={"branch": branch, "sample": sample}, timeout=120
+        )
+
+    def explorer_contributors(self, repo: str) -> dict:
+        return self.request("GET", f"/repos/{repo}/explorer/contributors", timeout=60)
+
+    def explorer_signals(self, repo: str) -> dict:
+        return self.request("GET", f"/repos/{repo}/explorer/signals", timeout=60)
+
+    def explorer_impact(self, repo: str, branch: str, path: str) -> dict:
+        return self.request(
+            "GET", f"/repos/{repo}/explorer/impact", params={"branch": branch, "path": path}, timeout=120
+        )
+
+    def explorer_ask(self, repo: str, path: str, branch: str, question: str = "") -> dict:
+        body = {"path": path, "branch": branch, "question": question}
+        return self.request("POST", f"/repos/{repo}/explorer/ask", json_body=body, timeout=180)
+
     def graph(
         self, repo: str, branch: str, *, level: str = "file", max_nodes: int = 150, include_tests: bool = True
     ) -> dict:
