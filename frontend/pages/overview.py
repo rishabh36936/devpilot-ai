@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
+from streamlit.errors import StreamlitPageNotFoundError
 
 from frontend.components.layout import bootstrap
 from frontend.components.overview_helpers import (
@@ -123,7 +124,11 @@ def _shortcuts() -> None:
     st.subheader("Shortcuts")
     cols = st.columns(4)
     for i, (label, path) in enumerate(PAGE_SHORTCUTS):
-        cols[i % 4].page_link(path, label=label, width="stretch")
+        try:
+            cols[i % 4].page_link(path, label=label, width="stretch")
+        except StreamlitPageNotFoundError:
+            # Only raised when this page runs outside st.navigation (for example a standalone test run).
+            cols[i % 4].caption(label)
 
 
 def render() -> None:

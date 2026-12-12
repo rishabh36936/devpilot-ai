@@ -262,7 +262,7 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
         log.info("index_progress", done=files_indexed, total=len(todo))
 
     note = "; ".join(
-        x for x in (truncated_note, f"{redacted_files} file(s) had secrets redacted" if redacted_files else "") if x
+        x for x in (truncated_note, f"info: {redacted_files} file(s) had secrets redacted before indexing" if redacted_files else "") if x
     )
     await _finish(
         run_id,
