@@ -38,7 +38,7 @@ async def list_conversations(user: Viewer, db: DB, limit: int = 100) -> list[Con
     q = (
         select(Conversation)
         .where(Conversation.user_id == user.id)
-        .order_by(Conversation.updated_at.desc())
+        .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
         .limit(max(1, min(limit, 500)))
     )
     return list((await db.execute(q)).scalars())

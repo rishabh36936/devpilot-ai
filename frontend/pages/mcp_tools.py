@@ -8,10 +8,11 @@ import streamlit as st
 from frontend.components.layout import bootstrap
 from frontend.components.repo_picker import repo_picker
 from frontend.services.api_client import ApiError
+from frontend.styles.theme import section
 
 
 def render() -> None:
-    sess = bootstrap("MCP Tools")
+    sess = bootstrap("MCP Tools", subtitle="Tools are discovered dynamically from the MCP server, not a static list.")
     try:
         health = sess.api.mcp_health()
         tools = sess.api.mcp_tools()
@@ -23,7 +24,7 @@ def render() -> None:
         f"<span class='dp-pill {'warn' if health.get('write_tools') else 'ok'}'>write tools {'ENABLED' if health.get('write_tools') else 'disabled'}</span>",
         unsafe_allow_html=True,
     )
-    st.caption(f"{len(tools)} tools discovered dynamically from the server through the MCP client (not a static list).")
+    st.caption(f"{len(tools)} tools available.")
     st.dataframe(
         pd.DataFrame(
             [
@@ -36,13 +37,13 @@ def render() -> None:
             ]
         ),
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
     )
     sel = st.selectbox("Inspect tool", [t["name"] for t in tools], key="mcp_sel")
     tool = next(t for t in tools if t["name"] == sel)
     st.markdown(tool["description"])
     st.json(tool["input_schema"], expanded=False)
-    st.subheader("Try a tool")
+    section("Try a tool")
     if not sess.is_at_least("DEVELOPER"):
         st.info("Invoking tools directly requires the DEVELOPER role (the backend enforces this).")
         return

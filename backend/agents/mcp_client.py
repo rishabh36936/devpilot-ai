@@ -7,6 +7,7 @@ tool specs filtered by the agent's allowlist, execute calls with timeout/retry/c
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import time
 from dataclasses import dataclass, field
@@ -40,6 +41,17 @@ class Toolbox:
     tools: dict[str, BaseTool] = field(default_factory=dict)
     _fails: dict[str, int] = field(default_factory=dict)
     max_fails: int = 3
+    # Local (non-MCP) tools, e.g. web_search. Kept separate so MCP discovery stays the source for repo tools.
+    local_specs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    local_fns: dict[str, Any] = field(default_factory=dict)
+
+    def add_local(self, spec: Any) -> None:
+        """Register a backend-side tool (a ToolSpec from backend.tools.registry)."""
+        self.local_specs[spec.name] = {
+            "type": "function",
+            "function": {"name": spec.name, "description": spec.description[:900], "parameters": spec.parameters},
+        }
+        self.local_fns[spec.name] = spec.fn
 
     @classmethod
     async def open(
@@ -63,6 +75,9 @@ class Toolbox:
             },
         )
         box = cls(settings)
+        from backend.tools.websearch import WEB_SEARCH_TOOL  # local, keyless; agents opt in via their allowlist
+
+        box.add_local(WEB_SEARCH_TOOL)
         try:
             tools = await asyncio.wait_for(client.get_tools(), timeout=20)
         except Exception as e:
@@ -84,12 +99,23 @@ class Toolbox:
             spec = convert_to_openai_tool(t)
             spec["function"]["description"] = (t.description or "")[:900]
             out.append(spec)
+        for name, spec in self.local_specs.items():
+            if allow is None or name in allow:
+                out.append(spec)
         return out
 
     async def call(
         self, name: str, args: dict[str, Any], *, allow: set[str] | None = None, timeout_s: float | None = None
     ) -> ToolResult:
         t0 = time.monotonic()
+        if name in self.local_fns and (allow is None or name in allow):
+            try:
+                raw = await asyncio.wait_for(
+                    _maybe_await(self.local_fns[name](**args)), timeout=timeout_s or self.settings.mcp_timeout_s
+                )
+            except Exception as e:
+                return ToolResult(name, False, None, str(e)[:500], int((time.monotonic() - t0) * 1000))
+            return ToolResult(name, True, raw, "", int((time.monotonic() - t0) * 1000))
         if name not in self.tools or (allow is not None and name not in allow):
             return ToolResult(name, False, None, f"tool '{name}' is not available to this agent")
         if self._fails.get(name, 0) >= self.max_fails:
@@ -112,6 +138,10 @@ class Toolbox:
             return ToolResult(name, False, None, msg[:500], int((time.monotonic() - t0) * 1000))
         self._fails[name] = 0
         return ToolResult(name, True, _decode(raw), "", int((time.monotonic() - t0) * 1000))
+
+
+async def _maybe_await(value: Any) -> Any:
+    return await value if inspect.isawaitable(value) else value
 
 
 def _decode(raw: Any) -> Any:

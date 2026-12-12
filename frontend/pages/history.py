@@ -5,27 +5,30 @@ import streamlit as st
 
 from frontend.components.citations import render_citations
 from frontend.components.layout import bootstrap
+from frontend.components.paging import page_items
 from frontend.services.api_client import ApiError
 
 
 def render() -> None:
-    sess = bootstrap("Conversation History")
+    sess = bootstrap("Conversation History", subtitle="Revisit, rename and delete past conversations and memory.")
     tab_c, tab_m = st.tabs(["Conversations", "Long-term memory"])
     with tab_c:
         try:
-            convs = sess.api.conversations()
+            # The backend returns the newest 100 by default and caps at 500; ask for the maximum, then page locally.
+            convs = sess.api.request("GET", "/chat/conversations", params={"limit": 500})
         except ApiError as e:
             st.error(e.user_message())
             return
         if not convs:
             st.info("No conversations yet.")
         else:
+            visible = page_items(convs, key="hist_convs", page_size=25)
             sel = st.selectbox(
                 "Conversation",
-                [c["id"] for c in convs],
+                [c["id"] for c in visible],
                 format_func=lambda i: next(
                     f"{c['title'][:60]} · {c['repo_full_name'] or 'no repo'} · {c['updated_at'][:16]}"
-                    for c in convs
+                    for c in visible
                     if c["id"] == i
                 ),
                 key="hist_sel",
@@ -81,10 +84,11 @@ def render() -> None:
             st.error(e.user_message())
             return
         if mem:
+            mem = page_items(mem, key="hist_mem", page_size=25)
             st.dataframe(
                 pd.DataFrame(mem)[["kind", "title", "repo_full_name", "trust", "created_at"]],
                 hide_index=True,
-                use_container_width=True,
+                width="stretch",
             )
             pick = st.selectbox(
                 "Entry",

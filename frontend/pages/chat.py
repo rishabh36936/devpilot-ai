@@ -13,6 +13,7 @@ from frontend.components.repo_onboarding import add_repo_box, connect_and_index,
 from frontend.components.repo_picker import repo_picker
 from frontend.components.run_chips import render_run_chips
 from frontend.services.api_client import ApiError
+from frontend.styles.theme import icon_svg
 
 
 def _load(sess, cid: str) -> None:
@@ -50,14 +51,12 @@ def _sidebar_history(sess: Any) -> None:
         row, menu = st.columns([5, 1])
         title = (c["title"] or "Untitled")[:30]
         active = c["id"] == st.session_state.get("conv_id")
-        if row.button(
-            title, key=f"conv_{c['id']}", use_container_width=True, type="primary" if active else "secondary"
-        ):
+        if row.button(title, key=f"conv_{c['id']}", width="stretch", type="primary" if active else "secondary"):
             _load(sess, c["id"])
             st.rerun()
         with menu.popover("..."):
             new_title = st.text_input("Rename", value=c["title"], key=f"rn_{c['id']}")
-            if st.button("Save name", key=f"rns_{c['id']}", use_container_width=True) and new_title.strip():
+            if st.button("Save name", key=f"rns_{c['id']}", width="stretch") and new_title.strip():
                 try:
                     sess.api.rename_conversation(c["id"], new_title.strip())
                     if active:
@@ -65,7 +64,7 @@ def _sidebar_history(sess: Any) -> None:
                 except ApiError as e:
                     st.error(e.user_message())
                 st.rerun()
-            if st.button("Delete", key=f"del_{c['id']}", use_container_width=True):
+            if st.button("Delete", key=f"del_{c['id']}", width="stretch"):
                 try:
                     sess.api.delete_conversation(c["id"])
                 except ApiError as e:
@@ -108,7 +107,7 @@ def render() -> None:
             help="Auto lets the supervisor pick agents. Other modes force a specialist workflow.",
         )
         st.caption(MODES[mode][1])
-        if st.button("➕ New conversation", use_container_width=True, key="new_conv", type="primary"):
+        if st.button("New conversation", width="stretch", key="new_conv", type="primary"):
             _new_chat()
             st.rerun()
         _sidebar_history(sess)
@@ -125,9 +124,12 @@ def render() -> None:
         if not r:
             return
         fresh = st.session_state.pop("graph_fresh", "") == r  # just pasted/connected: show the graph right away
-        with graph_slot.container(), st.expander(f"🕸️ Dependency graph · {r}", expanded=fresh):
+        with graph_slot.container(), st.expander(f"Dependency graph · {r}", expanded=fresh):
             draws["n"] += 1  # unique widget keys: this can draw twice in one run (old repo, then the pasted one)
-            render_graph(sess, r, b, key=f"chat_g{draws['n']}", height=480)
+            try:
+                render_graph(sess, r, b, key=f"chat_g{draws['n']}", height=480)
+            except Exception:  # a broken graph must not take the whole chat page down with it
+                st.caption("The dependency graph is unavailable right now. Chat and citations still work.")
 
     draw_graph(repo, branch)
     msgs = st.session_state["msgs"]
@@ -135,14 +137,14 @@ def render() -> None:
         with st.chat_message(m["role"]):
             st.markdown(m["content"])
             if m["role"] == "assistant":
-                render_citations(m.get("citations", []))
+                render_citations(m.get("citations", []), scope=f"m{i}")
                 render_run_chips(m.get("meta"))
                 _message_actions(m, i, is_last=i == len(msgs) - 1)
     if msgs and msgs[-1]["role"] == "assistant":
         ups = follow_ups(msgs[-1]["content"], repo)
         cols = st.columns(len(ups))
         for col, text in zip(cols, ups, strict=True):
-            if col.button(text, key=f"fu_{len(msgs)}_{text}", use_container_width=True):
+            if col.button(text, key=f"fu_{len(msgs)}_{text}", width="stretch"):
                 st.session_state["retry_prompt"] = text
                 st.rerun()
         st.download_button(
@@ -153,39 +155,46 @@ def render() -> None:
             key="export_md",
         )
     if not st.session_state["msgs"]:
-        starters = (
-            [
+        name = repo.split("/")[-1] if repo else ""
+        if repo:
+            starters = [
+                ("Summarise this repo", f"Summarise {name}: what it does, its main modules, and how to run it."),
                 (
-                    "🗺️ Map the architecture",
-                    "Give me a short architecture overview: main modules and how they depend on each other.",
+                    "Explain a module",
+                    f"Pick the most important module in {name} and explain how it works, with file references.",
                 ),
                 (
-                    "📍 Where is it used?",
-                    f"Where is the main entry point of {repo.split('/')[-1]} and what does it do?",
+                    "Find where X is handled",
+                    f"Find where error handling is implemented in {name} and show the relevant code.",
                 ),
                 (
-                    "🔒 Security scan",
+                    "Security scan",
                     "Are there any security risks in this codebase? Check dependencies and unsafe patterns.",
                 ),
-                ("🧪 Suggest tests", "Which parts of this codebase lack tests, and what tests should I write first?"),
             ]
-            if repo
-            else [
-                ("👋 What can you do?", "What can you do?"),
-                ("☕ Explain a concept", "What is the difference between an interface and an abstract class in Java?"),
-                ("🔗 How do I connect a repo?", "How do I connect a GitHub repository so you can analyse it?"),
+        else:
+            starters = [
+                ("What can you do?", "What can you do?"),
+                ("Explain a concept", "What is the difference between an interface and an abstract class in Java?"),
+                ("How do I connect a repo?", "How do I connect a GitHub repository so you can analyse it?"),
             ]
-        )
         st.markdown(
-            "<div class='dp-empty'><div class='big'>🧭</div><h3>What are we investigating?</h3>"
-            "<p>Quick questions are answered instantly on the fast tier; deep analysis spins up specialist agents.</p></div>",
+            f"<div class='dp-empty'><div class='big'>{icon_svg('compass', 40)}</div><h3>What are we investigating?</h3>"
+            + (
+                f"<p>Suggested for <b>{name}</b>. Paste another public GitHub URL in a message to switch repos.</p>"
+                if repo
+                else "<p>Paste a public GitHub URL in your message to analyse a repo, or ask a general question.</p>"
+            )
+            + "</div>",
             unsafe_allow_html=True,
         )
-        cols = st.columns(len(starters))
-        for col, (label, text) in zip(cols, starters, strict=True):
-            if col.button(label, key=f"starter_{label}", use_container_width=True):
-                st.session_state["retry_prompt"] = text
-                st.rerun()
+        for row_start in range(0, len(starters), 2):  # two per row keeps labels readable at 768 px
+            row = starters[row_start : row_start + 2]
+            starter_cols = st.columns(2)
+            for col, (label, text) in zip(starter_cols, row, strict=False):
+                if col.button(label, key=f"starter_{repo}_{label}", width="stretch"):
+                    st.session_state["retry_prompt"] = text
+                    st.rerun()
     prompt = st.chat_input("Ask about your codebase, a failure, a PR…") or st.session_state.pop("retry_prompt", None)
     if prompt:
         mentioned = find_repo_in_text(prompt)
@@ -220,7 +229,7 @@ def render() -> None:
             st.rerun()  # redraw from state so the new answer gets its action row, follow-ups and history entry
         render_approvals(sess.api, out["approvals"], sess.is_at_least("DEVELOPER"))
         if out["error"] and not out["text"]:
-            if st.button("🔁 Retry", key="retry_btn"):
+            if st.button("Retry", key="retry_btn"):
                 st.session_state["retry_prompt"] = st.session_state["last_prompt"]
                 st.session_state["msgs"].pop()
                 st.rerun()

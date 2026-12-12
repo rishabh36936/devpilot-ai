@@ -56,6 +56,18 @@ def extract_evidence(tool: str, data: Any, repo: str, branch: str) -> list[dict[
                 score=1.0,
                 text=h.get("text", ""),
             )
+    elif tool == "web_search":
+        # Web hits are cited by URL; they carry no repo path, so they never count as repository evidence.
+        for h in data.get("results", []):
+            add(
+                repo="",
+                branch="",
+                path=h.get("url", ""),
+                symbol=h.get("title", ""),
+                chunk_type="web",
+                text=f"{h.get('title', '')}\n{h.get('snippet', '')}",
+                score=1.0,
+            )
     elif tool == "read_file":
         add(
             path=data.get("path", ""),

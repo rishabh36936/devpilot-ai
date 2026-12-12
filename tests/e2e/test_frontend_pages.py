@@ -48,7 +48,7 @@ def test_unauthenticated_shows_login_not_content(frontend_env, name):
     at = page(name)
     at.run()
     assert not at.exception, at.exception
-    assert any("DEV AUTH MODE" in e.value for e in at.error)  # dev mode is loud
+    assert any("DEV AUTH MODE" in w.value for w in at.warning)  # dev mode is loud (st.warning banner)
     assert not titles(at)  # no page content before login
 
 
@@ -83,7 +83,7 @@ def test_viewer_cannot_use_developer_controls(frontend_env):
 
 def test_key_widgets_present(frontend_env):
     chat = login(page("chat"), "w-chat@example.com", "DEVELOPER")
-    assert chat.chat_input and any(b.label.startswith("➕") for b in chat.sidebar.button)
+    assert chat.chat_input and any(b.label == "New conversation" for b in chat.sidebar.button)
     bug = login(page("bug_investigation"), "w-bug@example.com", "DEVELOPER")
     assert {t.label for t in bug.text_area} >= {"What is going wrong?", "Stack trace (optional)"}
     assert any(b.label == "Investigate" and b.disabled for b in bug.button)  # disabled until repo + description exist

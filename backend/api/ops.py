@@ -250,34 +250,51 @@ async def execute(aid: str, user: Developer, db: DB) -> dict[str, Any]:
     return {"ok": res.ok, "data": res.data, "error": redact(res.error)}
 
 
+async def _ci_repo(db: DB, user: Any, owner: str, name: str) -> tuple[str, bool]:
+    """(full_name, connected) for the CI routes. Connected repos need a grant. An unconnected PUBLIC repo is read
+    through GitHub (read-only, nothing written), the same rule the repo browse routes use. Private repos without a
+    grant stay denied."""
+    full_name = f"{owner}/{name}"
+    try:
+        repo = await assert_repo_access(db, user, full_name)
+        return repo.full_name, True
+    except PermissionDenied:
+        try:
+            meta = await get_container().github.get_repository(full_name)
+        except NotFound:
+            raise PermissionDenied("no access to this repository (connect it first or ask an admin)") from None
+        if meta["private"]:
+            raise
+        return meta["full_name"], False
+
+
 @router.get("/ci/{owner}/{name}/runs", response_model=list[dict[str, Any]])
 async def ci_runs(
     owner: str, name: str, user: Viewer, db: DB, branch: str = "", status: str = "", limit: int = 30
 ) -> list[dict[str, Any]]:
-    repo = await assert_repo_access(db, user, f"{owner}/{name}")
+    full_name, _ = await _ci_repo(db, user, owner, name)
     return await get_container().github.get_workflow_runs(
-        repo.full_name, branch=branch, status=status, max_items=max(1, min(limit, 100))
+        full_name, branch=branch, status=status, max_items=max(1, min(limit, 100))
     )
 
 
 @router.get("/ci/{owner}/{name}/runs/{run_id}")
 async def ci_run(owner: str, name: str, run_id: int, user: Viewer, db: DB) -> dict[str, Any]:
-    repo = await assert_repo_access(db, user, f"{owner}/{name}")
+    full_name, _ = await _ci_repo(db, user, owner, name)
     gh = get_container().github
-    run = await gh.get_workflow_run(repo.full_name, run_id)
-    jobs = await gh.get_run_jobs(repo.full_name, run_id)
+    run = await gh.get_workflow_run(full_name, run_id)
+    jobs = await gh.get_run_jobs(full_name, run_id)
     return {"run": run, "jobs": jobs}
 
 
 @router.get("/ci/{owner}/{name}/incidents", response_model=list[dict[str, Any]])
 async def incidents(owner: str, name: str, user: Viewer, db: DB) -> list[dict[str, Any]]:
-    repo = await assert_repo_access(db, user, f"{owner}/{name}")
+    full_name, connected = await _ci_repo(db, user, owner, name)
+    if not connected:  # incident memory only exists for connected repos
+        return []
     rows = (
         await db.execute(
-            select(Incident)
-            .where(Incident.repo_full_name == repo.full_name)
-            .order_by(Incident.created_at.desc())
-            .limit(50)
+            select(Incident).where(Incident.repo_full_name == full_name).order_by(Incident.created_at.desc()).limit(50)
         )
     ).scalars()
     return [

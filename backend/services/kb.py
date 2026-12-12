@@ -87,7 +87,10 @@ class KnowledgeBase:
 
 def build_kb(settings: Settings) -> KnowledgeBase:
     """Wire the store and the tool registry for these settings. Embedder and LLM stay lazy."""
-    store = QdrantDocStore(settings.qdrant_docs_path, settings.docs_collection, settings.qdrant_docs_url)
+    # Same Qdrant server as the main index when one is configured; embedded path only as a fallback.
+    url = settings.qdrant_docs_url or settings.qdrant_url
+    api_key = settings.qdrant_api_key.get_secret_value() or None
+    store = QdrantDocStore(settings.qdrant_docs_path, settings.docs_collection, url, api_key=api_key)
     registry = ToolRegistry()
     for spec in build_document_tools(store):
         registry.register(spec)

@@ -120,8 +120,14 @@ async def ask(body: AskIn, user: Viewer) -> StreamingResponse:
             retrieval = await retrieve(question, kb.store, kb.embedder)
         except Exception:
             log.exception("retrieval failed")
-            final = {"type": "final", "status": "error", "text": ERROR_TEXT, "citations": [], "tools_used": []}
-            yield _sse("final", final)
+            error_final: dict[str, Any] = {
+                "type": "final",
+                "status": "error",
+                "text": ERROR_TEXT,
+                "citations": [],
+                "tools_used": [],
+            }
+            yield _sse("final", error_final)
             kb.append_history({"question": question, "status": "error", "user": user.email})
             return
 

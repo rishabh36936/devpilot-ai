@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
 from backend.api.deps import DB, Admin, Developer, Viewer
-from backend.core.errors import NotFound, ValidationFailed
+from backend.core.errors import NotFound, PermissionDenied, ValidationFailed
+from backend.core.roles import Role
 from backend.core.safety import safe_repo_path, validate_ref
 from backend.models.tables import IndexedFile, IndexRun, Repository
 from backend.rag.filters import detect_language
@@ -21,10 +23,40 @@ from backend.services.container import get_container
 router = APIRouter(prefix="/repos", tags=["repos"])
 
 
+async def _browse_repo(db: DB, user: Any, owner: str, name: str) -> Any:
+    """Repo for the read-only browse routes (tree/file/branches/metadata) and the public index read routes.
+
+    Connected repos go through the normal grant check. An unconnected PUBLIC repo is read straight through the
+    GitHub API: no grant is created and nothing is written to the DB. Private repos still require a grant.
+    The fallback's `id` is the DB row id when the repo was connected by someone, otherwise None (no index data)."""
+    full_name = f"{owner}/{name}"
+    try:
+        return await repo_svc.assert_repo_access(db, user, full_name)
+    except PermissionDenied:
+        try:
+            meta = await get_container().github.get_repository(full_name)  # owner allowlist + token visibility
+        except NotFound:
+            raise PermissionDenied("no access to this repository (connect it first or ask an admin)") from None
+        if meta["private"]:
+            raise
+        row = (
+            await db.execute(select(Repository).where(Repository.full_name == meta["full_name"]))
+        ).scalar_one_or_none()
+        return SimpleNamespace(
+            id=row.id if row is not None else None,
+            full_name=meta["full_name"],
+            default_branch=meta["default_branch"],
+        )
+
+
 @router.get("/github", response_model=list[dict[str, Any]])
-async def list_github_repos(_: Developer) -> list[dict[str, Any]]:
-    """Repos visible to the configured GitHub token (for the connect picker)."""
-    return await get_container().github.list_repositories()
+async def list_github_repos(user: Developer, db: DB) -> list[dict[str, Any]]:
+    """Repos visible to the configured GitHub token, limited to the caller's grants (admins see all)."""
+    repos = await get_container().github.list_repositories()
+    if user.role == Role.ADMIN.value:
+        return repos
+    visible = {n.lower() for n in await repo_svc.accessible_repo_names(db, user)}
+    return [r for r in repos if r["full_name"].lower() in visible]
 
 
 @router.post("/connect", response_model=RepoOut)
@@ -49,19 +81,19 @@ async def revoke(owner: str, name: str, body: GrantIn, admin: Admin, db: DB) -> 
 
 @router.get("/{owner}/{name}/branches", response_model=list[dict[str, Any]])
 async def branches(owner: str, name: str, user: Viewer, db: DB) -> list[dict[str, Any]]:
-    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    repo = await _browse_repo(db, user, owner, name)
     return await get_container().github.get_branches(repo.full_name)
 
 
 @router.get("/{owner}/{name}/metadata", response_model=dict[str, Any])
 async def metadata(owner: str, name: str, user: Viewer, db: DB) -> dict[str, Any]:
-    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    repo = await _browse_repo(db, user, owner, name)
     return await get_container().github.get_repository(repo.full_name)
 
 
 @router.get("/{owner}/{name}/tree", response_model=TreeOut)
 async def tree(owner: str, name: str, user: Viewer, db: DB, ref: str = Query(...), path: str = "") -> dict[str, Any]:
-    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    repo = await _browse_repo(db, user, owner, name)
     return await get_container().github.get_tree(repo.full_name, validate_ref(ref), path=path)
 
 
@@ -69,7 +101,7 @@ async def tree(owner: str, name: str, user: Viewer, db: DB, ref: str = Query(...
 async def read_file(
     owner: str, name: str, user: Viewer, db: DB, path: str = Query(...), ref: str = Query(...)
 ) -> FileOut:
-    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    repo = await _browse_repo(db, user, owner, name)
     f = await get_container().github.read_file(repo.full_name, safe_repo_path(path), validate_ref(ref))
     lang = detect_language(f["path"])
     syms: list[dict[str, Any]] = []
@@ -102,7 +134,8 @@ async def read_file(
 
 
 @router.post("/{owner}/{name}/index", response_model=IndexRunOut, status_code=202)
-async def start_index(owner: str, name: str, body: IndexIn, user: Developer, db: DB) -> IndexRun:
+async def start_index(owner: str, name: str, user: Developer, db: DB, body: IndexIn | None = None) -> IndexRun:
+    body = body or IndexIn()
     repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
     branch = body.branch or repo.default_branch
     validate_ref(branch)
@@ -139,27 +172,30 @@ async def index_runs(owner: str, name: str, user: Viewer, db: DB) -> list[IndexR
 
 @router.get("/{owner}/{name}/index-status", response_model=IndexStatusOut)
 async def index_status(owner: str, name: str, user: Viewer, db: DB, branch: str = "") -> IndexStatusOut:
-    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    repo = await _browse_repo(db, user, owner, name)
     branch = branch or repo.default_branch
     validate_ref(branch)
-    last = (
-        (
+    last = None
+    files = (0, 0)
+    if repo.id is not None:  # unconnected public repos have no index rows: report an empty index, not an error
+        last = (
+            (
+                await db.execute(
+                    select(IndexRun)
+                    .where(IndexRun.repo_id == repo.id, IndexRun.branch == branch, IndexRun.status == "done")
+                    .order_by(IndexRun.created_at.desc())
+                )
+            )
+            .scalars()
+            .first()
+        )
+        files = (
             await db.execute(
-                select(IndexRun)
-                .where(IndexRun.repo_id == repo.id, IndexRun.branch == branch, IndexRun.status == "done")
-                .order_by(IndexRun.created_at.desc())
+                select(func.count(), func.coalesce(func.sum(IndexedFile.chunk_count), 0)).where(
+                    IndexedFile.repo_id == repo.id, IndexedFile.branch == branch
+                )
             )
-        )
-        .scalars()
-        .first()
-    )
-    files = (
-        await db.execute(
-            select(func.count(), func.coalesce(func.sum(IndexedFile.chunk_count), 0)).where(
-                IndexedFile.repo_id == repo.id, IndexedFile.branch == branch
-            )
-        )
-    ).one()
+        ).one()
     head = ""
     try:
         head = await get_container().github.resolve_ref(repo.full_name, branch)
@@ -178,7 +214,9 @@ async def index_status(owner: str, name: str, user: Viewer, db: DB, branch: str 
 
 @router.get("/{owner}/{name}/indexed-files", response_model=list[dict[str, Any]])
 async def indexed_files(owner: str, name: str, user: Viewer, db: DB, branch: str = "") -> list[dict[str, Any]]:
-    repo = await repo_svc.assert_repo_access(db, user, f"{owner}/{name}")
+    repo = await _browse_repo(db, user, owner, name)
+    if repo.id is None:  # unconnected public repo: nothing indexed yet
+        return []
     rows = (
         await db.execute(
             select(IndexedFile)

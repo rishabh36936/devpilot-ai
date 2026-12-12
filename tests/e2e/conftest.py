@@ -34,6 +34,9 @@ def live_backend():
         "DATABASE_URL": f"sqlite+aiosqlite:///{tmp}/e2e.db",
         "QDRANT_URL": "",
         "QDRANT_LOCAL_PATH": f"{tmp}/qdrant",
+        # Keep the document library isolated per run; defaults are repo-relative under data/.
+        "DOCS_DIR": f"{tmp}/docs",
+        "QDRANT_DOCS_PATH": f"{tmp}/qdrant-docs",
         "ADMIN_EMAILS": "admin@example.com",
         "RATE_LIMIT_PER_MINUTE": "100000",
         "PYTHONPATH": str(ROOT),

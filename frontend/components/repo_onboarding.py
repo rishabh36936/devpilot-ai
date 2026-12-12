@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from typing import Any
 
 import streamlit as st
 
@@ -20,40 +21,53 @@ def find_repo_in_text(text: str) -> str:
     return f"{m.group(1)}/{m.group(2)}" if m else ""
 
 
-def connect_and_index(api: ApiClient, ref: str, *, timeout_s: int = 900) -> str:
-    """Connect `ref` (owner/name or URL), index it unless already up to date, wait for completion.
+def connect_and_index(api: ApiClient, ref: str) -> str:
+    """Connect `ref` (owner/name or URL) and start indexing it unless it is already up to date.
 
-    Returns the canonical full_name. Raises ApiError on failure. Shows live progress."""
-    with st.status(f"Preparing {ref}…", expanded=True) as status:
-        repo = api.connect_repo(ref)
-        name, branch = repo["full_name"], repo["default_branch"]
-        st.write(f"Connected **{name}** (branch `{branch}`)")
-        stt = api.index_status(name, branch)
-        if stt["indexed_commit"] and not stt["stale"]:
-            st.write(f"Already indexed at `{stt['indexed_commit'][:8]}` ({stt['files']} files, {stt['chunks']} chunks)")
-        else:
-            run = api.start_index(name, branch, "incremental")
-            st.write("Indexing started…")
-            bar, t0 = st.progress(0.0), time.time()
-            while time.time() - t0 < timeout_s:
-                time.sleep(2)
-                runs = [r for r in api.index_runs(name) if r["id"] == run["id"]]
-                r = runs[0] if runs else run
-                bar.progress(
-                    min(0.99, r["files_indexed"] / max(1, r["files_seen"] or 1)),
-                    text=f"{r['files_indexed']} files · {r['chunks_added']} chunks",
-                )
-                if r["status"] in ("done", "failed"):
-                    break
-            if r["status"] != "done":
-                status.update(label="Indexing did not finish", state="error")
-                raise ApiError(500, "index_failed", r.get("error") or f"indexing status: {r['status']}")
-            bar.progress(1.0, text="done")
-        status.update(label=f"{name} is ready", state="complete", expanded=False)
+    Non-blocking: returns the canonical full_name right away. Progress is shown by render_index_job(),
+    which polls in a fragment so the rest of the page stays usable. Raises ApiError on failure."""
+    repo = api.connect_repo(ref)
+    name, branch = repo["full_name"], repo["default_branch"]
+    stt = api.index_status(name, branch)
     st.session_state["repo"] = name
-    st.session_state["graph_fresh"] = name
     st.session_state["branch"], st.session_state["branch_for"] = branch, name
+    if stt["indexed_commit"] and not stt["stale"]:
+        st.session_state.pop("index_job", None)
+        return name
+    run = api.start_index(name, branch, "incremental")
+    st.session_state["index_job"] = {"repo": name, "branch": branch, "run_id": run["id"], "started": time.time()}
     return name
+
+
+@st.fragment(run_every=3)
+def _job_fragment(api: ApiClient) -> None:
+    job = st.session_state.get("index_job")
+    if not job:
+        return
+    elapsed = int(time.time() - job["started"])
+    try:
+        runs = [x for x in api.index_runs(job["repo"]) if x["id"] == job["run_id"]]
+    except ApiError as e:
+        st.warning(f"Lost contact with the backend while indexing ({e.user_message()}). Retrying…")
+        return
+    r: dict[str, Any] = runs[0] if runs else {"status": "queued", "files_indexed": 0, "files_seen": 0, "chunks_added": 0}
+    if r["status"] == "done":
+        st.session_state.pop("index_job", None)
+        st.toast(f"{job['repo']} is indexed and ready")
+        st.rerun(scope="app")
+    if r["status"] == "failed":
+        st.session_state.pop("index_job", None)
+        st.error(f"Indexing {job['repo']} failed: {r.get('error') or 'unknown error'}")
+        return
+    done, total = r["files_indexed"], max(1, r["files_seen"] or 1)
+    st.info(f"Indexing **{job['repo']}** ({job['branch']}) · {elapsed}s elapsed. You can keep using the app.")
+    st.progress(min(0.99, done / total), text=f"{done} files · {r['chunks_added']} chunks")
+
+
+def render_index_job(api: ApiClient) -> None:
+    """Show live indexing progress for the job started by connect_and_index (if any)."""
+    if st.session_state.get("index_job"):
+        _job_fragment(api)
 
 
 def add_repo_box(sess, can_dev: bool) -> None:
@@ -74,6 +88,7 @@ def add_repo_box(sess, can_dev: bool) -> None:
 
 def index_banner(sess, repo: str, branch: str, can_dev: bool) -> None:
     """Warn when the selected repo has no index / a stale index, and offer a one-click fix."""
+    render_index_job(sess.api)
     if not repo:
         return
     try:

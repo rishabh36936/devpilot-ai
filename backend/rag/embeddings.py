@@ -18,6 +18,14 @@ from backend.core.errors import ConfigurationError, UpstreamError
 
 _lock = threading.Lock()
 
+# Hard cap on the text sent to any embedder. One giant line (minified JS, generated code) can exceed the model's
+# 8192-token limit; the stored chunk keeps its full text, only the embedding input is truncated.
+MAX_EMBED_CHARS = 6000
+
+
+def _cap(texts: list[str]) -> list[str]:
+    return [t[:MAX_EMBED_CHARS] for t in texts]
+
 
 class DenseEmbedder(Protocol):
     dim: int
@@ -50,11 +58,11 @@ class FastEmbedDense:
 
     def _doc(self, texts: list[str]) -> list[list[float]]:
         with _lock:
-            return [v.tolist() for v in self._m.passage_embed(texts, batch_size=16)]
+            return [v.tolist() for v in self._m.passage_embed(_cap(texts), batch_size=16)]
 
     def _q(self, text: str) -> list[float]:
         with _lock:
-            return next(iter(self._m.query_embed(text))).tolist()
+            return next(iter(self._m.query_embed(text[:MAX_EMBED_CHARS]))).tolist()
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return await asyncio.to_thread(self._doc, texts) if texts else []
@@ -96,7 +104,8 @@ class OpenRouterDense:
             async with sem:
                 return await self._one(batch)
 
-        parts = await asyncio.gather(*(run(texts[i : i + 96]) for i in range(0, len(texts), 96)))
+        capped = _cap(texts)
+        parts = await asyncio.gather(*(run(capped[i : i + 96]) for i in range(0, len(capped), 96)))
         return [v for p in parts for v in p]
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:

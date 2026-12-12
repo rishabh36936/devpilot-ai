@@ -8,12 +8,11 @@ from frontend.components.repo_picker import repo_picker
 
 
 def render() -> None:
-    sess = bootstrap("Bug Investigation")
-    repo, branch = repo_picker(sess)
-    st.caption(
-        "Describe a defect (and optionally paste a stack trace). Agents analyse the trace, locate the code, check history and similar incidents, "
-        "and **suggest** a fix. They never modify your repository."
+    sess = bootstrap(
+        "Bug Investigation",
+        subtitle="Describe a defect and optionally paste a stack trace. Agents suggest a fix; they never modify your repository.",
     )
+    repo, branch = repo_picker(sess)
     desc = st.text_area(
         "What is going wrong?", height=100, key="bug_desc", placeholder="Users get logged out after about 5 minutes…"
     )

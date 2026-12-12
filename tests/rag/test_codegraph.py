@@ -48,3 +48,18 @@ def test_cap_and_tests_filter():
     files = [F(f"s/m{i}.py", "python", [f"m{i + 1}"]) for i in range(30)] + [F("tests/test_x.py", "python", ["m1"])]
     assert len(build_graph(files, max_nodes=10)["nodes"]) == 10
     assert build_graph(files, include_tests=False)["stats"]["files"] == 30
+
+
+def test_isolated_files_are_included_after_connected_ones():
+    files = [
+        F("a.py", "python", ["b"]),
+        F("b.py", "python", []),
+        F("lonely.py", "python", ["os"]),
+        F("README", "text", []),
+    ]
+    g = build_graph(files, max_nodes=10)
+    ids = {n["id"] for n in g["nodes"]}
+    assert ids == {"a.py", "b.py", "lonely.py", "README"}  # isolated files are part of the graph
+    assert g["truncated"] is False and g["stats"]["orphans"] == 2
+    capped = build_graph(files, max_nodes=2)
+    assert {n["id"] for n in capped["nodes"]} == {"a.py", "b.py"} and capped["truncated"] is True

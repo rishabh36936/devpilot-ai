@@ -4,7 +4,7 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-PALETTE = ["#5eead4", "#818cf8", "#f472b6", "#fbbf24", "#38bdf8", "#a3e635", "#fb7185"]
+PALETTE = ["#fbbf24", "#fb7185", "#f472b6", "#2dd4bf", "#c026d3", "#38bdf8", "#a3e635"]
 
 
 def _layout(fig: go.Figure, title: str, h: int = 280) -> go.Figure:
@@ -51,29 +51,64 @@ def token_chart(prompt: int, completion: int) -> go.Figure:
     return _layout(fig, "OpenRouter tokens (your usage)", 240)
 
 
+OUTCOME_COLORS = {
+    "success": "#34d399",
+    "failure": "#f87171",
+    "skipped": "#94a3b8",
+    "cancelled": "#fbbf24",
+    "other": "#60a5fa",
+}
+OUTCOME_ORDER = ["success", "failure", "cancelled", "skipped", "other"]
+
+
+def outcome_bucket(r: dict[str, Any]) -> str:
+    """Collapse GitHub conclusions into the five buckets the page and chart both use."""
+    c = str(r.get("conclusion") or "").lower()
+    if c in ("failure", "timed_out", "startup_failure"):
+        return "failure"
+    if c in OUTCOME_COLORS:
+        return c
+    return "other"  # in_progress, queued, neutral, action_required, unknown
+
+
 def run_outcomes_chart(runs: list[dict[str, Any]]) -> go.Figure:
-    colors = {
-        "success": "#34d399",
-        "failure": "#f87171",
-        "cancelled": "#9ca3af",
-        "in_progress": "#fbbf24",
-        "skipped": "#6b7280",
-    }
-    xs = [r["created_at"] for r in runs]
-    fig = go.Figure(
-        go.Scatter(
-            x=xs,
-            y=[r["name"][:28] for r in runs],
-            mode="markers",
-            marker=dict(size=12, color=[colors.get(r["conclusion"] or r["status"], "#818cf8") for r in runs]),
-            text=[f"#{r['run_number']} {r['conclusion'] or r['status']} {r['branch']}" for r in runs],
-            hoverinfo="text+x",
+    """Stacked bars: one bar per day, segments are run outcomes. Runs without a timestamp are left out."""
+    dated = [r for r in runs if r.get("created_at")]
+    days = sorted({str(r["created_at"])[:10] for r in dated})
+    fig = go.Figure()
+    for bucket in OUTCOME_ORDER:
+        counts = [
+            sum(1 for r in dated if str(r["created_at"])[:10] == d and outcome_bucket(r) == bucket) for d in days
+        ]
+        if not any(counts):
+            continue
+        fig.add_trace(
+            go.Bar(
+                name=bucket,
+                x=days,
+                y=counts,
+                marker_color=OUTCOME_COLORS[bucket],
+                hovertemplate=f"{bucket}: %{{y}}<extra>%{{x}}</extra>",
+            )
         )
+    fig.update_layout(barmode="stack", bargap=0.35)
+    _layout(fig, "Runs per day by outcome", 260)
+    fig.update_layout(
+        title=dict(text="Runs per day by outcome", font=dict(color="#f1f5f9", size=15), x=0, xanchor="left"),
+        legend=dict(orientation="h", x=1, xanchor="right", y=1.0, yanchor="bottom", font=dict(color="#e2e8f0", size=13)),
+        margin=dict(l=10, r=10, t=52, b=10),
     )
-    return _layout(fig, "Workflow run outcomes", 300)
+    fig.update_xaxes(
+        type="category",  # one slot per day; a date axis draws hairline bars when days are sparse
+        tickfont=dict(color="#e2e8f0", size=12),
+        linecolor="#475569",
+        gridcolor="rgba(0,0,0,0)",
+    )
+    fig.update_yaxes(tickfont=dict(color="#e2e8f0", size=12), dtick=1, gridcolor="#334155", title=None)
+    return fig
 
 
-TIER_COLORS = {"fast": "#5eead4", "standard": "#818cf8"}
+TIER_COLORS = {"fast": "#fbbf24", "standard": "#fb7185"}
 
 
 def usage_by_day_chart(by_day: list[dict[str, Any]], tier_by_day: list[dict[str, Any]] | None = None) -> go.Figure:

@@ -18,7 +18,7 @@ def render() -> None:
         return
     index_banner(sess, repo, branch, sess.is_at_least("DEVELOPER"))
     st.caption(f"Who imports whom in **{repo}** (`{branch}`), derived from the index. Hover nodes for details.")
-    render_graph(sess, repo, branch)
+    render_graph(sess, repo, branch, explicit=True)
 
 
 render()

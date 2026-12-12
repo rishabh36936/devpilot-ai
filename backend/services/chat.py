@@ -30,6 +30,7 @@ from backend.services.stacktrace import normalise_signature, parse_stack_trace
 log = get_logger("chat")
 _active: dict[str, int] = defaultdict(int)
 MAX_CONCURRENT_RUNS_PER_USER = 2
+RUN_DEADLINE_S = 240.0  # whole-run bound; per-agent bound is 240s in runtime.run_agent_by_name
 
 
 def sse(event: str, data: dict[str, Any]) -> str:
@@ -166,6 +167,11 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
     )
 
     toolbox = Toolbox(c.settings)
+    if not prep["repo"]:
+        # No repo: no MCP server is opened, but the general_knowledge agent still needs web_search.
+        from backend.tools.websearch import WEB_SEARCH_TOOL
+
+        toolbox.add_local(WEB_SEARCH_TOOL)
     if prep["repo"]:
         try:
             toolbox = await Toolbox.open(
@@ -173,9 +179,14 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
             )
             await emit("mcp_ready", {"tools": toolbox.names()})
         except Exception as e:
+            log.warning("mcp_unavailable", error=f"{type(e).__name__}: {redact(str(e))[:200]}")
             await emit(
                 "error",
-                {"agent": "mcp", "message": f"MCP tool server unavailable: {redact(str(e))[:200]}", "retry": True},
+                {
+                    "agent": "mcp",
+                    "message": "The repository tool server is unavailable; answering without repository tools.",
+                    "retry": True,
+                },
             )
 
     ctx = RunContext(
@@ -219,8 +230,16 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
     task = asyncio.create_task(runner())
     try:
         while True:
+            remaining = RUN_DEADLINE_S - (time.monotonic() - t0)
+            if remaining <= 0:
+                # hard wall-clock bound: LLM retries/fallbacks can otherwise keep a run open for many minutes
+                task.cancel()
+                await _persist_failure(run_id, "run deadline exceeded", t0)
+                yield sse("error", {"message": "The answer took too long and was stopped. Please try again.", "retry": True})
+                yield sse("done", {"ok": False, "run_id": run_id})
+                return
             try:
-                item = await asyncio.wait_for(queue.get(), timeout=15)
+                item = await asyncio.wait_for(queue.get(), timeout=min(15, remaining))
             except TimeoutError:
                 yield ": keepalive\n\n"
                 if is_disconnected and await is_disconnected():
@@ -238,7 +257,7 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
     except Exception as e:
         log.error("run_failed", error=f"{type(e).__name__}: {str(e)[:200]}")
         await _persist_failure(run_id, f"{type(e).__name__}", t0)
-        yield sse("error", {"message": f"The run failed: {type(e).__name__}", "retry": True})
+        yield sse("error", {"message": "The run failed unexpectedly. Please try again.", "retry": True})
         yield sse("done", {"ok": False, "run_id": run_id})
         return
 

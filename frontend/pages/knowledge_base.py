@@ -5,6 +5,7 @@ import streamlit as st
 
 from frontend.components.citations import lang_of
 from frontend.components.layout import bootstrap
+from frontend.components.paging import page_items
 from frontend.components.repo_picker import repo_picker
 from frontend.services.api_client import ApiError
 
@@ -12,7 +13,7 @@ MODES = ["hybrid_rerank", "hybrid", "vector", "bm25"]
 
 
 def render() -> None:
-    sess = bootstrap("RAG Knowledge Base")
+    sess = bootstrap("RAG Knowledge Base", subtitle="Search the index with different retrieval strategies and compare results.")
     repo, branch = repo_picker(sess)
     if not repo:
         return
@@ -71,7 +72,7 @@ def render() -> None:
                 except ApiError as e:
                     errs.append(f"{m}: {e.message}")
             if rows:
-                st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+                st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
             for msg in errs:
                 st.error(msg)
     with tab_files:
@@ -79,7 +80,9 @@ def render() -> None:
             df = pd.DataFrame(files)[["path", "language", "chunks", "size", "commit_sha"]]
             df["commit_sha"] = df["commit_sha"].str[:8]
             lang = st.multiselect("Language", sorted(df["language"].unique()), key="kb_lang")
-            st.dataframe(df[df["language"].isin(lang)] if lang else df, hide_index=True, use_container_width=True)
+            filtered = df[df["language"].isin(lang)] if lang else df
+            rows = page_items(filtered.to_dict("records"), key="kb_files", page_size=100)
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
         else:
             st.info("This branch is not indexed yet.")
 

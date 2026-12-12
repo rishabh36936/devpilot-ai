@@ -12,6 +12,11 @@ if [ -z "${QDRANT_URL:-}" ] && [ "$MODE" != "mcp" ] && command -v qdrant >/dev/n
   for _ in $(seq 1 30); do curl -sf "$QDRANT_URL/healthz" >/dev/null && break; sleep 1; done
 fi
 case "$MODE" in
+  # One process: API + MCP + embedded Qdrant (no Docker, no sidecar). Embedded Qdrant allows a single process
+  # per data path, so MCP is mounted inside the API at /mcp. Use this with SQLite behind a cloudflared tunnel.
+  local)
+    export QDRANT_URL="" MCP_MOUNT_IN_PROCESS=true MCP_SERVER_URL="http://127.0.0.1:${PORT:-8000}/mcp"
+    exec uvicorn backend.main:create_app --factory --host 127.0.0.1 --port "${PORT:-8000}" ;;
   mcp) exec python -m mcp_server.server ;;
   api) exec uvicorn backend.main:create_app --factory --host 0.0.0.0 --port "${PORT:-8000}" ;;
   all)

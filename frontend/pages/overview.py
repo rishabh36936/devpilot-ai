@@ -6,7 +6,7 @@ import streamlit as st
 from frontend.components import charts
 from frontend.components.layout import bootstrap
 from frontend.services.api_client import ApiError
-from frontend.styles.theme import fmt_tokens, hero, kpi_row
+from frontend.styles.theme import fmt_tokens, hero, icon_svg, kpi_row, section
 
 
 def _pill(k: str, v: str) -> str:
@@ -31,30 +31,35 @@ def render() -> None:
     )
     kpi_row(
         [
-            {"label": "Connected repos", "value": str(len(ov["repos"])), "icon": "📁", "sub": "ready to query"},
+            {
+                "label": "Connected repos",
+                "value": str(len(ov["repos"])),
+                "icon": icon_svg("folder"),
+                "sub": "ready to query",
+            },
             {
                 "label": "Indexed files",
                 "value": f"{ov['indexed_files']:,}",
-                "icon": "🗂️",
+                "icon": icon_svg("files"),
                 "sub": f"{ov['indexed_chunks']:,} chunks",
             },
             {
                 "label": "Vector points",
                 "value": f"{ov['vector'].get('points', 0):,}" if isinstance(ov["vector"].get("points"), int) else "n/a",
-                "icon": "🧬",
+                "icon": icon_svg("database"),
                 "sub": "semantic index",
             },
             {
                 "label": "LLM tokens",
                 "value": fmt_tokens(u["prompt_tokens"] + u["completion_tokens"]),
-                "icon": "🔢",
+                "icon": icon_svg("hash"),
                 "accent": "1",
                 "sub": f"{u['calls']} calls · {u['avg_latency_ms'] / 1000:.1f}s avg",
             },
             {
                 "label": "MCP server",
                 "value": mcp.get("status", "unknown").upper(),
-                "icon": "🧰",
+                "icon": icon_svg("tool"),
                 "sub": "tool gateway",
                 "trend": "up" if mcp.get("status") == "ok" else "down",
             },
@@ -69,26 +74,26 @@ def render() -> None:
     left, right = st.columns(2)
     with left:
         if ov["tool_stats"]:
-            st.plotly_chart(charts.tool_success_chart(ov["tool_stats"]), use_container_width=True)
+            st.plotly_chart(charts.tool_success_chart(ov["tool_stats"]), width="stretch")
         else:
             st.caption("No MCP tool calls yet.")
     with right:
         if ov["agent_stats"]:
-            st.plotly_chart(charts.agent_usage_chart(ov["agent_stats"]), use_container_width=True)
+            st.plotly_chart(charts.agent_usage_chart(ov["agent_stats"]), width="stretch")
         else:
             st.caption("No agent runs yet.")
-    st.subheader("Recent investigations")
+    section("Recent investigations")
     if ov["recent_runs"]:
         st.dataframe(
             pd.DataFrame(ov["recent_runs"])[["at", "repo", "task", "status", "agents", "duration_ms"]],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     else:
         st.caption("None yet.")
-    st.subheader("Recent pipeline failures")
+    section("Recent pipeline failures")
     if ov["recent_failures"]:
-        st.dataframe(pd.DataFrame(ov["recent_failures"]), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(ov["recent_failures"]), width="stretch", hide_index=True)
     else:
         st.caption("No analysed pipeline failures yet. Use **CI/CD Intelligence**.")
 

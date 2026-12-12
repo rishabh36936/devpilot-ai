@@ -11,8 +11,10 @@ from backend.agents.runtime import run_agent_by_name
 from backend.agents.state import AgentState, RunContext
 from backend.agents.supervisor import supervisor_node
 from backend.agents.synthesizer import synthesize_node
+from backend.observability.logging import get_logger
 from backend.observability.tracing import span
 
+log = get_logger("graph")
 Node = Callable[[AgentState], Awaitable[dict[str, Any]]]
 
 
@@ -39,10 +41,11 @@ def build_graph(ctx: RunContext, checkpointer: Any = None) -> Any:
             with span(f"agent.{name}", run_id=ctx.run_id):
                 return await run_agent_by_name(name, state, ctx)
         except Exception as e:  # one failing specialist must not kill the run
-            await ctx.emit("error", {"agent": name, "message": f"{type(e).__name__}: {str(e)[:200]}"})
+            log.warning("agent_failed", agent=name, error=f"{type(e).__name__}: {str(e)[:200]}")
+            await ctx.emit("error", {"agent": name, "message": f"The {name} step failed; continuing without it."})
             return {
                 "done": [name],
-                "errors": [f"{name}: {type(e).__name__}"],
+                "errors": [f"{name}: step failed"],
                 "notes": [{"agent": name, "summary": "", "tool_calls": 0, "ok": False, "handoff": ""}],
             }
 

@@ -9,7 +9,7 @@ from frontend.services.api_client import ApiError, backend_url
 
 
 def render() -> None:
-    sess = bootstrap("Settings")
+    sess = bootstrap("Settings", subtitle="Account, preferences, approvals and access control.")
     tabs = ["Account", "Preferences", "Approvals"] + (
         ["Users & roles", "Repository access", "Audit log"] if sess.role == "ADMIN" else []
     )
@@ -90,7 +90,7 @@ def render() -> None:
                 st.dataframe(
                     pd.DataFrame(users)[["email", "name", "role", "is_active"]],
                     hide_index=True,
-                    use_container_width=True,
+                    width="stretch",
                 )
                 u = st.selectbox(
                     "User",
@@ -127,7 +127,7 @@ def render() -> None:
                 st.dataframe(
                     pd.DataFrame(log)[["at", "email", "action", "resource", "outcome", "trace_id"]],
                     hide_index=True,
-                    use_container_width=True,
+                    width="stretch",
                 )
             except ApiError as e:
                 st.error(e.user_message())

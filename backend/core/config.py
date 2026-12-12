@@ -62,10 +62,10 @@ class Settings(BaseSettings):
     openrouter_api_key: SecretStr = SecretStr("")
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
-    llm_fallback_models: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,nvidia/nemotron-3.5-lightning:free,google/gemma-4-31b-it:free"
+    llm_fallback_models: str = "nvidia/nemotron-3.5-lightning:free,nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free,meta/muse-ember-1.1:free"
     # Fast tier: cheap/quick model (reasoning disabled) for routing, query rewriting, greetings and simple lookups.
-    llm_fast_model: str = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
-    llm_fast_fallback_models: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    llm_fast_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    llm_fast_fallback_models: str = "meta/muse-ember-1.1:free,nvidia/nemotron-3.5-lightning:free"
     llm_fast_reasoning_off: bool = True
     llm_daily_token_budget: int = 0  # 0 = no budget shown/enforced; used for the usage meter only (soft limit)
     llm_temperature: float = 0.1
@@ -74,7 +74,7 @@ class Settings(BaseSettings):
         "low"  # low|medium|high; empty = do not send. Limits hidden 'thinking' tokens on reasoning models.
     )
     llm_timeout_s: float = 60.0
-    llm_max_retries: int = 3
+    llm_max_retries: int = 2
     llm_referer: str = "https://github.com/devpilot-ai"
     llm_app_title: str = "DevPilot AI"
 
@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     mcp_server_url: str = "http://127.0.0.1:8001/mcp"
     mcp_timeout_s: float = 60.0
     enable_write_tools: bool = False
+    # Serve the MCP app inside this API process at /mcp (shares one vector-store client).
+    # Needed for embedded Qdrant, which allows a single process per local path.
+    mcp_mount_in_process: bool = False
 
     # --- limits ---------------------------------------------------------------
     max_context_tokens: int = 6000

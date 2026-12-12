@@ -6,6 +6,7 @@ approval prompts. Never shows secrets, hidden reasoning or internal prompts (the
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import streamlit as st
@@ -45,9 +46,16 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
     plan: list[str] = []
     titles: dict[str, str] = {}
     states: dict[str, str] = {"supervisor": "active"}
+    writing, last_paint = False, 0.0
+
+    last_dot = {"v": ""}
 
     def draw() -> None:
-        graph_box.graphviz_chart(build_dot(plan, states, titles), use_container_width=True)
+        # Only hand Streamlit a new graph when the topology or node states actually changed.
+        dot = build_dot(plan, states, titles)
+        if dot != last_dot["v"]:
+            last_dot["v"] = dot
+            graph_box.graphviz_chart(dot, width="stretch")
 
     def activate(name: str) -> None:
         for k, v in states.items():
@@ -78,6 +86,7 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
                 status.update(label=f"Agent: {d.get('title', d['agent'])}")
                 timeline.append(agent_step(d["agent"], d.get("title", "")))
             elif e == "tool_call":
+                status.update(label=f"Running {d['tool']}…")
                 timeline.append(tool_call_step(d["tool"], d["args"]))
             elif e == "tool_result":
                 timeline.append(
@@ -90,6 +99,7 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
                     )
                 )
             elif e == "retrieval":
+                status.update(label=f"Searching code · {len(d['hits'])} matches")
                 files = ", ".join(
                     f"<code>{h['path']}</code>" + (f"::{h['symbol']}" if h["symbol"] else "") for h in d["hits"][:4]
                 )
@@ -104,9 +114,16 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
                     states[d["agent"]] = "failed"
                 out["error"] = d["message"]
             elif e == "token":
+                # Hot path: one append per token, one markdown repaint at most every 80 ms. Repainting on every
+                # token re-parses the whole answer each time (O(n^2)) and makes the stream stutter.
                 out["text"] += d["text"]
-                status.update(label="Writing answer…")
-                placeholder.markdown(out["text"] + "▌")
+                if not writing:
+                    writing = True
+                    status.update(label="Writing answer…")
+                if time.monotonic() - last_paint >= 0.08:
+                    placeholder.markdown(out["text"] + "▌")
+                    last_paint = time.monotonic()
+                continue  # no graph/timeline redraw for token events
             elif e == "citations":
                 out["citations"] = d["citations"]
             elif e == "security":
@@ -133,7 +150,7 @@ def run_stream(api: ApiClient, body: dict[str, Any], *, container: Any = None) -
         status.update(label="Failed", state="error")
         box.error(out["error"])
         return out
-    render_citations(out["citations"])
+    render_citations(out["citations"], scope="live")
     render_run_chips(out["meta"])
     render_run_explainer(out["meta"])
     for f in out["security"]:

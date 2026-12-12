@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend.agents.specs import SPECS
 from backend.agents.state import AgentState, RunContext
@@ -33,6 +33,12 @@ class RoutePlan(BaseModel):
         description="Smallest set of specialists needed, in execution order. Use ['none'] for greetings/general questions needing no repository access.",
     )
     reason: str = Field(max_length=300)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _cap_reason(cls, v: object) -> object:
+        # LLM routers often exceed 300 chars; truncate instead of failing structured output.
+        return v[:300] if isinstance(v, str) else v
 
 
 ROUTER_PROMPT = """You are the router of an engineering assistant. Choose the SMALLEST set of specialist agents (max 3, ordered) for the user's request.
@@ -85,7 +91,12 @@ async def supervisor_node(state: AgentState, ctx: RunContext) -> dict[str, objec
     source = "llm"
     mode = state.get("mode", "chat")
     cx = classify(state["task"], has_repo=has_repo, mode=mode, history_turns=len(state.get("history", [])))
-    if mode in FORCED and has_repo:
+    idx = state.get("index_info") or {}
+    unindexed = "indexed_commit" in idx and not idx["indexed_commit"]  # absent info means unknown, not unindexed
+    if has_repo and unindexed and mode == "chat":
+        # No usable index: repository reads are not grounded, so answer from the web and say so.
+        plan, reason, source = ["general_knowledge"], "repository is not indexed; answering from web search", "no_index"
+    elif mode in FORCED and has_repo:
         plan, reason, source = FORCED[mode], f"{mode} workflow selected by the user", "forced"
     elif cx.tier == "simple":  # zero-token routing: no router call, no agents
         plan, reason, source = ["none"], f"{cx.reason}; answered directly by the fast model", "rule"
@@ -113,9 +124,13 @@ async def supervisor_node(state: AgentState, ctx: RunContext) -> dict[str, objec
                 "heuristic_fallback",
             )
     plan = [a for a in dict.fromkeys(plan) if a in SPECS or a == "none"]
-    if "none" in plan or not has_repo:
-        plan = []
-    plan = plan[: ctx.max_agents] or ([] if not has_repo else ["repository_understanding"])
+    if not has_repo or source == "rule":
+        # No repo selected, or a trivial message: the web-enabled general agent answers.
+        plan = ["general_knowledge"]
+    else:
+        # A repo is selected: a router 'none' must not send repo questions to the web. Default to repo work.
+        plan = [a for a in plan if a != "none"] or ["repository_understanding"]
+    plan = plan[: ctx.max_agents] or ["repository_understanding"]
     await ctx.emit(
         "route",
         {

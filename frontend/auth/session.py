@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 import streamlit as st
 
@@ -66,31 +67,45 @@ def _provider() -> str | None:
 
 
 def _login_screen() -> None:
-    st.markdown(
-        "<div class='dp-hero'><h1>DevPilot&nbsp;AI</h1><p>Engineering intelligence for your repositories.</p></div>",
-        unsafe_allow_html=True,
-    )
-    if auth_mode() == "dev":
-        st.error("DEV AUTH MODE: any email can sign in with any role. Never use against a production backend.")
-        with st.form("dev_login"):
-            email = st.text_input("Email", value="dev@example.com")
-            role = st.selectbox("Role", ["DEVELOPER", "VIEWER", "ADMIN"])
-            if st.form_submit_button("Sign in (dev)", type="primary"):
-                try:
-                    res = get_api().dev_login(email, role)
-                    st.session_state["dev_token"] = res["access_token"]
-                    st.rerun()
-                except ApiError as e:
-                    st.error(e.user_message())
-    elif auth_mode() == "otp":
-        _otp_login()
-    else:
-        google = _google_configured()
-        if google:
-            st.write("Sign in with your organisation account.")
-            if st.button("Sign in with Google", type="primary"):
+    """Sign-in screen: large brand hero, then one clearly primary sign-in card per auth mode."""
+    st.markdown(login_hero_html(), unsafe_allow_html=True)
+    with st.container(key="login-card"):
+        if auth_mode() == "dev":
+            st.warning("DEV AUTH MODE: any email can sign in with any role. Never use against a production backend.")
+            st.markdown("<h3 class='dp-card-title'>Sign in (development)</h3>", unsafe_allow_html=True)
+            with st.form("dev_login", border=False):
+                email = st.text_input("Email", value="dev@example.com", key="dev_email")
+                role = st.selectbox("Role", ["DEVELOPER", "VIEWER", "ADMIN"], key="dev_role")
+                if st.form_submit_button("Sign in", type="primary", width="stretch"):
+                    try:
+                        res = get_api().dev_login(email.strip(), role)
+                        st.session_state["dev_token"] = res["access_token"]
+                        st.rerun()
+                    except ApiError as e:
+                        st.error(f"Sign-in failed: {e.user_message()}", icon=":material/error:")
+        elif auth_mode() == "otp":
+            _otp_login()
+        else:
+            st.markdown("<h3 class='dp-card-title'>Welcome back</h3>", unsafe_allow_html=True)
+            st.caption("Sign in with your organisation account.")
+            if _google_configured() and st.button("Sign in with Google", type="primary", width="stretch"):
                 st.login(_provider())
-        _admin_login(expanded=not google)
+            _admin_login(expanded=not _google_configured())
+
+
+def login_hero_html() -> str:
+    """Large animated mark plus wordmark and tagline for the sign-in screen."""
+    try:
+        svg = (Path(__file__).resolve().parents[1] / "assets" / "logo-mark.svg").read_text(encoding="utf-8")
+    except OSError:
+        svg = ""
+    return (
+        "<div class='dp-login-hero'>"
+        f"<span class='dp-hoverable dp-mark dp-login-mark' tabindex='0' role='img' aria-label='DevPilot AI logo'>{svg}</span>"
+        "<h1>DevPilot AI</h1>"
+        "<p>Engineering intelligence for your repositories. Every answer cites the exact files it used.</p>"
+        "</div>"
+    )
 
 
 def _google_configured() -> bool:
@@ -177,6 +192,11 @@ def require_session() -> Session:
                     logout()
         st.stop()
     return Session(api, user)
+
+
+def is_signed_in() -> bool:
+    """True when a credential is present (the backend still validates it in require_session)."""
+    return _token() is not None
 
 
 def logout() -> None:

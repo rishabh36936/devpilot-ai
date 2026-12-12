@@ -18,6 +18,22 @@ log = get_logger("agent")
 MAX_TOOL_CHARS = 6000
 
 
+def friendly_tool_error(err: str) -> str:
+    """User-facing wording for a tool failure. Raw exception text (class names, internals) never reaches the stream."""
+    e = err or ""
+    if "internal_error" in e or "Tool failed" in e:
+        return "The repository tool failed on the server; this part of the answer is missing evidence."
+    if "timeout" in e:
+        return "The repository tool timed out."
+    if e.startswith(("forbidden", "Forbidden")) or "not accessible" in e:
+        return "Access to this repository was refused for this tool."
+    if "circuit open" in e:
+        return "The tool is temporarily disabled after repeated failures."
+    if "not available" in e:
+        return "This tool is not available for this request."
+    return "The tool call failed."
+
+
 def _compact(tool: str, data: Any) -> str:
     """Shrink a tool result for the model context while keeping the citable facts."""
     if isinstance(data, dict):
@@ -80,6 +96,21 @@ def build_context_block(state: AgentState) -> str:
     return "\n\n".join(parts)
 
 
+async def _prime_index_evidence(spec: AgentSpec, state: AgentState, ctx: RunContext) -> list[dict[str, Any]]:
+    """Overview questions on an indexed repo: fetch index evidence deterministically, not left to the model's first call."""
+    if spec.name != "repository_understanding" or not (state.get("index_info") or {}).get("indexed_commit"):
+        return []
+    repo, branch = state.get("repo", ""), state.get("branch", "")
+    res = await ctx.toolbox.call(
+        "search_indexed_repository",
+        {"repo": repo, "query": state["task"][:500], "branch": branch, "top_k": 8},
+        allow=set(spec.tools),
+    )
+    if not res.ok:
+        return []
+    return extract_evidence("search_indexed_repository", res.data, repo, branch)
+
+
 async def run_specialist(spec: AgentSpec, state: AgentState, ctx: RunContext) -> dict[str, Any]:
     t0 = time.monotonic()
     await ctx.emit("agent_start", {"agent": spec.name, "title": spec.title})
@@ -89,6 +120,7 @@ async def run_specialist(spec: AgentSpec, state: AgentState, ctx: RunContext) ->
         await ctx.emit("error", {"agent": spec.name, "message": "no MCP tools available for this agent"})
     repo = state.get("repo", "")
     branch = state.get("branch", "")
+    primed = await _prime_index_evidence(spec, state, ctx)
     msgs: list[dict[str, Any]] = [
         {
             "role": "system",
@@ -97,7 +129,7 @@ async def run_specialist(spec: AgentSpec, state: AgentState, ctx: RunContext) ->
         *[m for m in state.get("history", [])[-4:] if m["role"] in ("user", "assistant")],
         {"role": "user", "content": f"{build_context_block(state)}\n\nTASK: {state['task']}"},
     ]
-    evidence = list(state.get("evidence", []))
+    evidence = merge_evidence(list(state.get("evidence", [])), primed)
     trace: list[dict[str, Any]] = []
     errors: list[str] = []
     calls_made, nudged, summary = 0, False, ""
@@ -109,7 +141,8 @@ async def run_specialist(spec: AgentSpec, state: AgentState, ctx: RunContext) ->
                 msgs, tools=specs or None, max_tokens=500 if spec.brief_final else 1400, purpose=f"agent:{spec.name}"
             )
         except Exception as e:
-            errors.append(f"{spec.name}: LLM unavailable ({type(e).__name__}: {str(e)[:160]})")
+            log.warning("agent_llm_failed", agent=spec.name, error=f"{type(e).__name__}: {str(e)[:160]}")
+            errors.append(f"{spec.name}: the language model was unavailable")
             await ctx.emit("error", {"agent": spec.name, "message": errors[-1], "retry": False})
             break
         ctx.models_used.add(resp.model)
@@ -151,7 +184,7 @@ async def run_specialist(spec: AgentSpec, state: AgentState, ctx: RunContext) ->
                 content = wrap_untrusted(_compact(tc.name, res.data), source=f"tool:{tc.name}")
             else:
                 content = f"TOOL ERROR: {redact(res.error)}"
-                errors.append(f"{spec.name}.{tc.name}: {redact(res.error)[:200]}")
+                errors.append(f"{spec.name}.{tc.name}: {friendly_tool_error(res.error)}")
             trace.append(
                 {
                     "agent": spec.name,
@@ -170,7 +203,7 @@ async def run_specialist(spec: AgentSpec, state: AgentState, ctx: RunContext) ->
                     "ok": res.ok,
                     "ms": res.duration_ms,
                     "evidence": len(ev),
-                    "error": res.error[:200],
+                    "error": friendly_tool_error(res.error) if not res.ok else "",
                 },
             )
             if res.ok and ev:

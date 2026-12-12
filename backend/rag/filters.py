@@ -153,7 +153,37 @@ LANG_BY_EXT = {
     ".cfg": "ini",
     ".ini": "ini",
     ".dockerfile": "dockerfile",
+    ".c": "c",
+    ".h": "c",
+    ".cc": "cpp",
+    ".cpp": "cpp",
+    ".cxx": "cpp",
+    ".hpp": "cpp",
+    ".cs": "csharp",
+    ".rb": "ruby",
+    ".rs": "rust",
+    ".php": "php",
+    ".swift": "swift",
+    ".scala": "scala",
+    ".groovy": "groovy",
+    ".dart": "dart",
+    ".lua": "lua",
+    ".ex": "elixir",
+    ".exs": "elixir",
+    ".r": "r",
+    ".pl": "perl",
+    ".vue": "vue",
+    ".svelte": "svelte",
+    ".proto": "protobuf",
+    ".graphql": "graphql",
+    ".tf": "terraform",
+    ".hcl": "terraform",
+    ".bat": "shell",
+    ".ps1": "shell",
+    ".csv": "text",
 }
+# Extensionless build/config files that are worth indexing as source.
+LANG_BY_NAME = {"Makefile": "make", "Rakefile": "ruby", "Gemfile": "ruby", "Jenkinsfile": "groovy"}
 
 
 def is_secret_path(path: str) -> bool:
@@ -166,6 +196,8 @@ def detect_language(path: str) -> str:
     base = posixpath.basename(path)
     if base == "Dockerfile":
         return "dockerfile"
+    if base in LANG_BY_NAME:
+        return LANG_BY_NAME[base]
     return LANG_BY_EXT.get(posixpath.splitext(base)[1].lower(), "")
 
 

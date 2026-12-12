@@ -52,27 +52,29 @@ async def test_hallucinated_citations_are_stripped_and_flagged():
     assert final["answer_meta"]["unverified_paths"] == ["src/ghost/none.py"]
 
 
-async def test_missing_context_gives_insufficient_evidence_without_calling_llm_to_invent():
+async def test_missing_context_gives_best_effort_answer_that_says_what_is_missing():
     llm = ScriptedLLM(
         chat=[call("search_indexed_repository", query="a"), text("nothing found")],
-        answer="THE MODEL SHOULD NOT BE ASKED",
+        answer="Generally, auth uses tokens [1]. Not found: the repository's own auth module.",
     )
     final, _ = await run_graph(llm, FakeToolbox({"search_indexed_repository": {"hits": [], "evidence_ok": False}}))
-    assert (
-        "enough evidence" in final["final_answer"]
-        and "THE MODEL" not in final["final_answer"]
-        and final["citations"] == []
-    )
+    assert "Not found" in final["final_answer"]
+    assert "[1]" not in final["final_answer"]  # no sources exist, so no citation marker may survive
+    assert final["citations"] == [] and final["answer_meta"]["evidence_ok"] is False
+    assert final["answer_meta"]["invalid_citations"] == [1]
 
 
 async def test_mcp_failure_is_reported_not_hidden_or_faked():
-    llm = ScriptedLLM(chat=[call("search_indexed_repository", query="a"), text("tool failed")])
+    llm = ScriptedLLM(
+        chat=[call("search_indexed_repository", query="a"), text("tool failed")],
+        answer="Best effort from general knowledge. Not found: repository evidence.",
+    )
     final, events = await run_graph(llm, FakeToolbox({"search_indexed_repository": RuntimeError("timeout")}))
     assert any(e == "tool_result" and not d["ok"] for e, d in events)
     assert (
         final["evidence"] == []
-        and "enough evidence" in final["final_answer"]
-        and any("timeout" in x for x in final["errors"])
+        and "Not found" in final["final_answer"]
+        and any("timed out" in x for x in final["errors"])
     )
 
 
@@ -92,7 +94,10 @@ async def test_no_repo_selected_runs_no_tools():
     llm = ScriptedLLM(route=["repository_understanding"], answer="General answer.")
     tb = FakeToolbox({"search_indexed_repository": SEARCH_HIT})
     final, _ = await run_graph(llm, tb, repo="", task="what is a mutex?")
-    assert tb.calls == [] and final["plan"] == [] and "General answer" in final["final_answer"]
+    # No repo selected: routed to the web-enabled general agent; repository tools must never run.
+    assert final["plan"] == ["general_knowledge"]
+    assert "search_indexed_repository" not in tb.calls
+    assert "General answer" in final["final_answer"]
 
 
 async def test_malicious_repo_content_is_wrapped_redacted_and_flagged():

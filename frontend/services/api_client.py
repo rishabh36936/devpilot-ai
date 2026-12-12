@@ -178,6 +178,9 @@ class ApiClient:
     def connect_repo(self, full_name: str) -> dict:
         return self.request("POST", "/repos/connect", json_body={"full_name": full_name}, timeout=60)
 
+    def metadata(self, repo: str) -> dict:
+        return self.request("GET", f"/repos/{repo}/metadata", timeout=60)
+
     def branches(self, repo: str) -> list[dict]:
         return self.request("GET", f"/repos/{repo}/branches")
 

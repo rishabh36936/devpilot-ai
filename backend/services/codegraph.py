@@ -135,9 +135,10 @@ def build_graph(
     if level == "package":
         return {"level": "package", **_package_view(by_path, edges, indeg, outdeg, max_nodes), "stats": stats}
 
-    keep = {
-        p for p, _ in Counter({p: indeg[p] + outdeg[p] for p in by_path}).most_common(max_nodes) if indeg[p] + outdeg[p]
-    }
+    # Most connected files first; isolated files (no resolved imports, nothing imports them) fill any remaining
+    # budget in path order so the graph shows the whole indexed set when it fits under max_nodes.
+    ranked = sorted(by_path, key=lambda p: (-(indeg[p] + outdeg[p]), p))
+    keep = set(ranked[:max_nodes])
     nodes = [
         {
             "id": p,
@@ -155,7 +156,7 @@ def build_graph(
         "level": "file",
         "nodes": nodes,
         "edges": links,
-        "truncated": len([1 for p in by_path if indeg[p] + outdeg[p]]) > len(keep),
+        "truncated": len(by_path) > len(keep),
         "stats": stats,
     }
 

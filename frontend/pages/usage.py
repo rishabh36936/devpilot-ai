@@ -6,7 +6,7 @@ import streamlit as st
 from frontend.components import charts
 from frontend.components.layout import bootstrap
 from frontend.services.api_client import ApiError
-from frontend.styles.theme import fmt_tokens, kpi_row
+from frontend.styles.theme import fmt_tokens, icon_svg, kpi_row, section
 
 
 def _render(data: dict, *, workspace: bool) -> None:
@@ -19,33 +19,33 @@ def _render(data: dict, *, workspace: bool) -> None:
             {
                 "label": "Total tokens",
                 "value": fmt_tokens(t["total_tokens"]),
-                "icon": "🔢",
+                "icon": icon_svg("hash"),
                 "accent": "1",
                 "sub": f"{fmt_tokens(t['prompt_tokens'])} in · {fmt_tokens(t['completion_tokens'])} out",
             },
             {
                 "label": "LLM calls",
                 "value": f"{t['calls']:,}",
-                "icon": "📞",
+                "icon": icon_svg("phone"),
                 "sub": f"{data['success_rate'] * 100:.1f}% succeeded · {data['retries']} retries",
             },
             {
                 "label": "Fast-tier share",
                 "value": f"{data['fast_share'] * 100:.0f}%",
-                "icon": "⚡",
+                "icon": icon_svg("zap"),
                 "sub": f"{fmt_tokens(fast['total_tokens'])} tokens on the fast model",
                 "trend": "up" if fast["total_tokens"] else "",
             },
             {
                 "label": "Avg latency",
                 "value": f"{data['avg_latency_ms'] / 1000:.1f}s",
-                "icon": "⏱️",
+                "icon": icon_svg("clock"),
                 "sub": "per LLM call",
             },
             {
                 "label": "Est. cost",
                 "value": f"${data['actual_cost_usd']:.4f}",
-                "icon": "💸",
+                "icon": icon_svg("dollar"),
                 "sub": f"vs ${data['reference_cost_usd']:.2f} on a flagship model",
                 "trend": "up",
             },
@@ -65,15 +65,15 @@ def _render(data: dict, *, workspace: bool) -> None:
         return
     a, b = st.columns([3, 2])
     with a:
-        st.plotly_chart(charts.usage_by_day_chart(data["by_day"]), use_container_width=True, key="usage_day")
+        st.plotly_chart(charts.usage_by_day_chart(data["by_day"]), width="stretch", key="usage_day")
     with b:
-        st.plotly_chart(charts.usage_tier_donut(data["by_tier"]), use_container_width=True, key="usage_tier")
+        st.plotly_chart(charts.usage_tier_donut(data["by_tier"]), width="stretch", key="usage_tier")
     c, d = st.columns(2)
     with c:
-        st.plotly_chart(charts.usage_model_bar(data["by_model"]), use_container_width=True, key="usage_model")
+        st.plotly_chart(charts.usage_model_bar(data["by_model"]), width="stretch", key="usage_model")
     with d:
-        st.plotly_chart(charts.usage_purpose_bar(data["by_purpose"]), use_container_width=True, key="usage_purpose")
-    st.markdown("### Model routing")
+        st.plotly_chart(charts.usage_purpose_bar(data["by_purpose"]), width="stretch", key="usage_purpose")
+    section("Model routing")
     m = data["models"]
     st.markdown(
         f"<div class='dp-card'><b>⚡ Fast tier</b> · <code>{m['fast']}</code> (reasoning off) handles routing, query "
@@ -82,11 +82,11 @@ def _render(data: dict, *, workspace: bool) -> None:
         f"<b>{std['calls']}</b> calls, <b>{fmt_tokens(std['total_tokens'])}</b> tokens.</div>",
         unsafe_allow_html=True,
     )
-    st.markdown("### Breakdown by model")
+    section("Breakdown by model")
     df = pd.DataFrame(data["by_model"])[
         ["model", "tier", "calls", "prompt_tokens", "completion_tokens", "total_tokens", "failed", "cost_usd"]
     ].sort_values("total_tokens", ascending=False)
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True)
     st.caption(
         "Costs are estimates from a static price table (`:free` models cost $0). Tokens are exact provider-reported counts."
     )

@@ -57,9 +57,15 @@ def _hit(point_id: Any, payload: dict[str, Any], score: float) -> Hit:
 
 
 class QdrantDocStore:
-    def __init__(self, path: str | Path | None = None, collection: str = "documents", url: str = "") -> None:
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        collection: str = "documents",
+        url: str = "",
+        api_key: str | None = None,
+    ) -> None:
         if url:
-            self._client = QdrantClient(url=url)
+            self._client = QdrantClient(url=url, api_key=api_key, timeout=30)
         else:
             if path is None:
                 raise ValueError("either a local path or a Qdrant URL is required")
@@ -78,7 +84,12 @@ class QdrantDocStore:
         offset = None
         while True:
             batch, offset = self._client.scroll(
-                collection_name=self._name, scroll_filter=flt, limit=256, offset=offset, with_payload=True, with_vectors=False
+                collection_name=self._name,
+                scroll_filter=flt,
+                limit=256,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
             )
             points.extend(batch)
             if offset is None:
@@ -96,7 +107,13 @@ class QdrantDocStore:
             models.PointStruct(
                 id=r.id,
                 vector=r.embedding,
-                payload={"file": r.file, "doc_hash": r.doc_hash, "page": r.page, "chunk_index": r.chunk_index, "text": r.text},
+                payload={
+                    "file": r.file,
+                    "doc_hash": r.doc_hash,
+                    "page": r.page,
+                    "chunk_index": r.chunk_index,
+                    "text": r.text,
+                },
             )
             for r in records
         ]
@@ -139,7 +156,9 @@ class QdrantDocStore:
         for p in self._scroll():
             payload = p.payload or {}
             name = str(payload["file"])
-            row = by_file.setdefault(name, {"file": name, "chunks": 0, "pages": set(), "doc_hash": str(payload["doc_hash"])})
+            row = by_file.setdefault(
+                name, {"file": name, "chunks": 0, "pages": set(), "doc_hash": str(payload["doc_hash"])}
+            )
             row["chunks"] += 1
             if int(payload.get("page", 0)):
                 row["pages"].add(int(payload["page"]))

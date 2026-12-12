@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from frontend.components.layout import bootstrap
+from frontend.components.paging import page_items
 from frontend.services.api_client import ApiError
 
 UPLOAD_TYPES = ["pdf", "docx", "md", "txt"]
@@ -23,7 +24,8 @@ def _library(sess) -> None:
         return
     df = pd.DataFrame(docs)
     cols = [c for c in ["file", "chunks", "pages", "on_disk"] if c in df.columns]
-    st.dataframe(df[cols], hide_index=True, use_container_width=True)
+    rows = page_items(df[cols].to_dict("records"), key="kb_docs", page_size=25)
+    st.dataframe(pd.DataFrame(rows, columns=cols), hide_index=True, width="stretch")
     if sess.is_at_least("DEVELOPER"):
         name = st.selectbox("Remove a document", [d["file"] for d in docs], key="kb_del_pick")
         if st.button("Delete from knowledge base", key="kb_del_go"):

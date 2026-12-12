@@ -47,10 +47,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await shutdown_container()
         await dispose_engine()
 
+    # Optional in-process MCP (see Settings.mcp_mount_in_process). Built before the lifespan
+    # so the MCP session manager starts and stops with this app.
+    mcp_app = None
+    if settings.mcp_mount_in_process:
+        from mcp_server.server import create_http_app
+
+        mcp_app = create_http_app()
+
+    @asynccontextmanager
+    async def combined_lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if mcp_app is None:
+            async with lifespan(app):
+                yield
+            return
+        async with mcp_app.router.lifespan_context(mcp_app), lifespan(app):
+            yield
+
     app = FastAPI(
         title="DevPilot AI API",
         version=__version__,
-        lifespan=lifespan,
+        lifespan=combined_lifespan,
         docs_url="/docs" if settings.devpilot_env != "production" else None,
         redoc_url=None,
     )
@@ -157,6 +174,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     web_dist = Path(__file__).resolve().parents[1] / "web" / "dist"
     if web_dist.is_dir():
         app.mount("/app", StaticFiles(directory=web_dist, html=True), name="web")
+    if mcp_app is not None:
+        # Mounted last so it never shadows API routes; it answers only /mcp.
+        app.mount("/", mcp_app, name="mcp")
     return app
 
 

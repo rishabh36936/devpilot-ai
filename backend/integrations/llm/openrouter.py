@@ -37,6 +37,14 @@ log = get_logger("llm")
 
 RETRYABLE = {408, 409, 425, 429, 500, 502, 503, 504}
 SKIP_MODEL = {400, 402, 403, 404, 410}  # advance to next model (unavailable / blocked / unsupported)
+FAST_TIMEOUT_S = 20.0  # per-call read timeout for the fast tier: a stuck fast model must fail over quickly
+FAST_CONNECT_S = 5.0
+
+
+def _model_unusable(msg: str) -> bool:
+    """Errors where retrying the same model cannot help: no endpoint, or the free daily quota is spent."""
+    low = msg.lower()
+    return "no endpoints" in low or "per-day" in low or "per day" in low
 
 
 class _ModelFailure(Exception):
@@ -121,6 +129,17 @@ class OpenRouterProvider:
         seen: set[str] = set()
         return [m for m in chain if m not in seen and not seen.add(m)]  # type: ignore[func-returns-value]
 
+    def _is_fast(self, model: str) -> bool:
+        return model == self.s.llm_fast_model
+
+    def _timeout(self, model: str, explicit_s: float | None = None) -> httpx.Timeout | float | None:
+        """Per-call timeout: explicit override, else a short bound for the fast tier, else the client default."""
+        if explicit_s is not None:
+            return explicit_s
+        if self._is_fast(model):
+            return httpx.Timeout(FAST_TIMEOUT_S, connect=FAST_CONNECT_S)
+        return None
+
     def _payload(
         self,
         model: str,
@@ -203,7 +222,7 @@ class OpenRouterProvider:
                     "/chat/completions",
                     json=payload,
                     headers=self._headers(),
-                    timeout=timeout_s or httpx.USE_CLIENT_DEFAULT,
+                    timeout=self._timeout(model, timeout_s) or httpx.USE_CLIENT_DEFAULT,
                 )
                 body: Any = r.json() if r.content else {}
                 if r.status_code == 200 and isinstance(body, dict) and "error" not in body and body.get("choices"):
@@ -217,16 +236,16 @@ class OpenRouterProvider:
                         retry_after = float(r.headers["retry-after"])
                     except ValueError:
                         retry_after = None
-                last = _ModelFailure(status, msg, skip_model=status in SKIP_MODEL or "no endpoints" in msg.lower())
+                last = _ModelFailure(status, msg, skip_model=status in SKIP_MODEL or _model_unusable(msg))
             except (httpx.TimeoutException, httpx.TransportError) as e:
                 last = _ModelFailure(599, f"{type(e).__name__}: {e}", skip_model=False)
             except ValueError as e:  # bad JSON
                 last = _ModelFailure(502, f"invalid JSON from provider: {e}", skip_model=False)
             if last.skip_model or (last.status not in RETRYABLE and last.status != 599):
                 raise last
-            if (
-                last.status == 599 and attempt >= 1
-            ):  # a model that times out twice is stuck: fail over instead of burning minutes
+            if last.status == 599 and (attempt >= 1 or self._is_fast(model)):
+                # A timed-out model is stuck: fail over to the next model instead of burning minutes.
+                # The fast tier gets no retry at all (its timeout is already short and it has fallbacks).
                 raise last
             log.warning("llm_retry", model=model, attempt=attempt + 1, status=last.status, error=last.args[0])
             if attempt + 1 < self.s.llm_max_retries:
@@ -335,7 +354,11 @@ class OpenRouterProvider:
                 started = False
                 try:
                     async with self._client.stream(
-                        "POST", "/chat/completions", json=payload, headers=self._headers()
+                        "POST",
+                        "/chat/completions",
+                        json=payload,
+                        headers=self._headers(),
+                        timeout=self._timeout(m) or httpx.USE_CLIENT_DEFAULT,
                     ) as r:
                         if r.status_code != 200:
                             raw = (await r.aread()).decode("utf-8", "replace")
@@ -343,8 +366,11 @@ class OpenRouterProvider:
                                 body = json.loads(raw)
                             except ValueError:
                                 body = {}
+                            err_msg = _parse_error(r.status_code, body)
                             raise _ModelFailure(
-                                r.status_code, _parse_error(r.status_code, body), skip_model=r.status_code in SKIP_MODEL
+                                r.status_code,
+                                err_msg,
+                                skip_model=r.status_code in SKIP_MODEL or _model_unusable(err_msg),
                             )
                         usage = Usage()
                         pending: dict[int, dict[str, str]] = {}
@@ -420,7 +446,9 @@ class OpenRouterProvider:
                         errors.append(f"{m}: {fail}")
                         self.breaker.failure(m)
                         break
-                    if attempt + 1 >= self.s.llm_max_retries or (fail.status == 599 and attempt >= 1):
+                    if attempt + 1 >= self.s.llm_max_retries or (
+                        fail.status == 599 and (attempt >= 1 or self._is_fast(m))
+                    ):
                         errors.append(f"{m}: {fail}")
                         self.breaker.failure(m)
                         break

@@ -70,7 +70,7 @@ async def recall_context(db: AsyncSession, user_id: str, repo: str, limit: int =
 
 
 async def list_memories(db: AsyncSession, user_id: str, repo: str = "", kind: str = "") -> list[Memory]:
-    q = select(Memory).where(Memory.user_id == user_id).order_by(Memory.created_at.desc()).limit(500)
+    q = select(Memory).where(Memory.user_id == user_id).order_by(Memory.created_at.desc(), Memory.id.desc()).limit(500)
     if repo:
         q = q.where(Memory.repo_full_name == repo)
     if kind:

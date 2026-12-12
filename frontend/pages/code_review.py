@@ -10,7 +10,7 @@ from frontend.services.api_client import ApiError
 
 
 def render() -> None:
-    sess = bootstrap("Code Review")
+    sess = bootstrap("Code Review", subtitle="Pick a pull request for a grounded, read-only review.")
     repo, branch = repo_picker(sess)
     if not repo:
         st.info("Connect a repository first.")
@@ -36,7 +36,7 @@ def render() -> None:
         st.dataframe(
             pd.DataFrame(prs)[["number", "title", "author", "state", "head", "base", "draft"]],
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
         num = st.selectbox(
             "Pull request",

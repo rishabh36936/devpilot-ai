@@ -25,11 +25,23 @@ class AgentSpec:
 
 
 SPECS: dict[str, AgentSpec] = {
+    "general_knowledge": AgentSpec(
+        "general_knowledge",
+        "General Knowledge",
+        "You answer general programming, technology and science questions that are not about a selected repository. "
+        "For facts, definitions, libraries, or anything you are not certain of, call web_search first, then answer "
+        "from its results and cite the URLs you used. Say so plainly if the search returned nothing useful.",
+        frozenset({"web_search"}),
+        brief_final=True,
+        max_iterations=2,
+    ),
     "repository_understanding": AgentSpec(
         "repository_understanding",
         "Repository Understanding",
         "You explain how a repository is structured and how its code works: modules, key classes/functions, dependencies, data flow. "
-        "Start with search_indexed_repository (and retrieve_code_context for named symbols).",
+        "Your first tool call must be search_indexed_repository (or retrieve_code_context for a named symbol), "
+        "or read_file for a named file. Never answer from get_repository_metadata or get_directory_tree alone: "
+        "they return no evidence, so they cannot support an answer.",
         frozenset(
             {
                 "search_indexed_repository",
@@ -38,10 +50,12 @@ SPECS: dict[str, AgentSpec] = {
                 "read_file",
                 "get_repository_metadata",
                 "search_documentation",
+                "web_search",  # general questions asked while a repo is selected
             }
         ),
         handoffs=frozenset({"documentation"}),
         brief_final=True,
+        max_iterations=2,  # each iteration is one LLM call; 2 tool rounds + final = 3 calls (was up to 5)
     ),
     "bug_investigation": AgentSpec(
         "bug_investigation",
