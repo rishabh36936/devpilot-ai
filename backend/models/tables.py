@@ -101,6 +101,7 @@ class Conversation(Base, TimestampMixin):
     repo_full_name: Mapped[str] = mapped_column(String(300), default="")
     branch: Mapped[str] = mapped_column(String(200), default="")
     kind: Mapped[str] = mapped_column(String(30), default="chat")  # chat|bug|review|ci
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # short-term investigation state
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     messages: Mapped[list[Message]] = relationship(
@@ -119,6 +120,18 @@ class Message(Base, TimestampMixin):
     citations: Mapped[list[Any]] = mapped_column(JSON, default=list)
     meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # agents, tool timeline, timings
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+class UserSettings(Base, TimestampMixin):
+    """Per-user preferences. The GitHub token is stored only encrypted (see services/settings_history.py)."""
+
+    __tablename__ = "user_settings"
+    user_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    theme: Mapped[str] = mapped_column(String(16), default="system")
+    density: Mapped[str] = mapped_column(String(16), default="comfortable")
+    github_token_enc: Mapped[str] = mapped_column(Text, default="")
+    github_token_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class AgentRun(Base, TimestampMixin):

@@ -108,6 +108,21 @@ class ApiClient:
         self._raise(r)
         return r.json() if r.content else None
 
+    def request_bytes(self, method: str, path: str, *, params: dict | None = None) -> bytes:
+        """Raw body for file downloads (exports)."""
+        try:
+            r = httpx.request(
+                method,
+                f"{self.base_url}/api/v1{path}",
+                headers=self._headers(),
+                params={k: v for k, v in (params or {}).items() if v is not None},
+                timeout=self._timeout,
+            )
+        except httpx.HTTPError as e:
+            raise ApiError(0, "unreachable", f"{type(e).__name__}: {e}") from e
+        self._raise(r)
+        return r.content
+
     def stream(self, path: str, body: dict, timeout: float = 300.0) -> Iterator[StreamItem]:
         """Consume a server-sent-events endpoint."""
         try:
@@ -138,7 +153,7 @@ class ApiClient:
     # -- unauthenticated -------------------------------------------------------
     def health(self) -> dict:
         try:
-            r = httpx.get(f"{self.base_url}/health", timeout=10)
+            r = httpx.get(f"{self.base_url}/healthz", timeout=10)
             return r.json()
         except (httpx.HTTPError, ValueError) as e:
             raise ApiError(0, "unreachable", f"{type(e).__name__}: {e}") from e
@@ -262,6 +277,62 @@ class ApiClient:
 
     def kb_ask(self, question: str) -> Iterator[StreamItem]:
         return self.stream("/kb/ask", {"question": question})
+
+    # -- settings: preferences, GitHub token, providers, own data ---------------------------
+    def settings_me(self) -> dict:
+        return self.request("GET", "/settings/me")
+
+    def put_preferences(self, theme: str | None = None, density: str | None = None) -> dict:
+        body = {k: v for k, v in {"theme": theme, "density": density}.items() if v is not None}
+        return self.request("PUT", "/settings/preferences", json_body=body)
+
+    def put_github_token(self, token: str) -> dict:
+        return self.request("PUT", "/settings/github-token", json_body={"token": token}, timeout=30)
+
+    def delete_github_token(self) -> dict:
+        return self.request("DELETE", "/settings/github-token")
+
+    def test_provider(self, provider: str) -> dict:
+        return self.request("POST", f"/settings/providers/{provider}/test", timeout=20)
+
+    def export_my_data(self) -> bytes:
+        return self.request_bytes("GET", "/settings/data/export")
+
+    def delete_my_data(self) -> dict:
+        return self.request("DELETE", "/settings/data", json_body={"confirm": "DELETE"})
+
+    # -- conversation history (owner-scoped) ------------------------------------------------
+    def history(self, q: str = "", repo: str = "", since: str = "", until: str = "", grouped: bool = False) -> list:
+        params = {"q": q, "repo": repo, "since": since or None, "until": until or None, "grouped": grouped}
+        return self.request("GET", "/history", params=params)
+
+    def history_repos(self) -> list[str]:
+        return self.request("GET", "/history/repos")
+
+    def history_detail(self, cid: str) -> dict:
+        return self.request("GET", f"/history/{cid}")
+
+    def history_patch(self, cid: str, title: str | None = None, pinned: bool | None = None) -> dict:
+        body = {k: v for k, v in {"title": title, "pinned": pinned}.items() if v is not None}
+        return self.request("PATCH", f"/history/{cid}", json_body=body)
+
+    def history_delete(self, cid: str) -> None:
+        self.request("DELETE", f"/history/{cid}")
+
+    def history_export(self, cid: str, fmt: str) -> bytes:
+        return self.request_bytes("GET", f"/history/{cid}/export", params={"format": fmt})
+
+    # -- backups (ADMIN) ----------------------------------------------------------------------
+    def backup_status(self) -> dict:
+        return self.request("GET", "/admin/backups")
+
+    def create_backup(self) -> dict:
+        return self.request("POST", "/admin/backups", timeout=120)
+
+    def restore_backup(self, name: str) -> dict:
+        return self.request(
+            "POST", "/admin/backups/restore", json_body={"name": name, "confirm": "RESTORE"}, timeout=120
+        )
 
     # -- overview / ops -------------------------------------------------------------------
     def overview(self) -> dict:
