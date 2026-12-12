@@ -345,6 +345,15 @@ class GitHubClient:
             if "pull_request" not in i
         ]
 
+    async def get_contributors(self, full_name: str, *, max_items: int = 100) -> list[dict[str, Any]]:
+        """Contributors by commit count (GitHub statistics order). Anonymous entries are listed with their email-less name."""
+        o, n = parse_repo_full_name(full_name)
+        rows = await self._paginate(f"/repos/{o}/{n}/contributors", max_items=max_items)
+        return [
+            {"login": r.get("login", ""), "contributions": int(r.get("contributions", 0)), "type": r.get("type", "")}
+            for r in rows
+        ]
+
     # -- Actions (read-only) ------------------------------------------------------------------------
     async def get_workflow_runs(
         self, full_name: str, *, branch: str = "", status: str = "", max_items: int = 20
