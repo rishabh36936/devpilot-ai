@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render entrypoint for the Streamlit frontend. Streamlit's native Google login only reads secrets.toml, so build it
+# Entrypoint for the Streamlit frontend. Streamlit's native Google login only reads secrets.toml, so build it
 # at boot from environment variables (nothing secret is committed; the file is mode 600 and never leaves the instance).
 # Google sign-in is OPTIONAL: without OIDC_REDIRECT_URI/GOOGLE_CLIENT_SECRET the UI offers admin username+password only.
 set -euo pipefail

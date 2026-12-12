@@ -1,15 +1,7 @@
-# Local dev topology: Streamlit + FastAPI + FastMCP + Postgres + Qdrant. Secrets come from .env (never committed).
+# Local topology: Streamlit + FastAPI + FastMCP + Qdrant. SQLite is the only database (one shared file on the `appdata`
+# volume). Secrets come from .env (never committed).
 name: devpilot
 services:
-  postgres:
-    image: postgres:16-alpine
-    environment: { POSTGRES_USER: devpilot, POSTGRES_PASSWORD: devpilot, POSTGRES_DB: devpilot }
-    volumes: [pgdata:/var/lib/postgresql/data]
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U devpilot -d devpilot"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
   qdrant:
     image: qdrant/qdrant:latest
     volumes: [qdrantdata:/qdrant/storage]
@@ -23,14 +15,13 @@ services:
     command: ["bash", "scripts/start_backend.sh", "api"]
     env_file: [.env]
     environment:
-      DATABASE_URL: postgresql+asyncpg://devpilot:devpilot@postgres:5432/devpilot
+      DATABASE_URL: sqlite+aiosqlite:////data/devpilot.db
       QDRANT_URL: http://qdrant:6333
       MCP_SERVER_URL: http://mcp:8001/mcp
       RUN_MIGRATIONS: "1"
     ports: ["8000:8000"]
-    volumes: [clones:/data/clones, models:/opt/fastembed_cache]
+    volumes: [appdata:/data, clones:/data/clones, models:/opt/fastembed_cache]
     depends_on:
-      postgres: { condition: service_healthy }
       qdrant: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
@@ -43,13 +34,12 @@ services:
     command: ["bash", "scripts/start_backend.sh", "mcp"]
     env_file: [.env]
     environment:
-      DATABASE_URL: postgresql+asyncpg://devpilot:devpilot@postgres:5432/devpilot
+      DATABASE_URL: sqlite+aiosqlite:////data/devpilot.db
       QDRANT_URL: http://qdrant:6333
       MCP_HOST: 0.0.0.0
     expose: ["8001"]
-    volumes: [models:/opt/fastembed_cache]
+    volumes: [appdata:/data, models:/opt/fastembed_cache]
     depends_on:
-      postgres: { condition: service_healthy }
       qdrant: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
@@ -71,4 +61,4 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-volumes: { pgdata: {}, qdrantdata: {}, clones: {}, models: {} }
+volumes: { qdrantdata: {}, appdata: {}, clones: {}, models: {} }

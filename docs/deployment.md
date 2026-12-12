@@ -12,14 +12,13 @@
 The image was built and run locally in production mode (`DEVPILOT_ENV=production`, SQLite, bundled Qdrant, admin login):
 health checks pass, a public repo was indexed (40 files, 213 chunks) and a cited answer was produced. Idle RAM is ~350 MB.
 
-Hosts tried while preparing this deployment:
-- **Render** (`render.yaml`, free plan): the API returns HTTP 402 until a payment card is on file. The plan itself is $0.
-- **Hugging Face Spaces**: Docker Spaces now require a PRO subscription (static Spaces only are free).
-So the backend still needs a host the account owner chooses (Render with a card on file is the quickest: deploy `render.yaml`).
+Render is not used (the project owner does not want it; `render.yaml` was removed). Hugging Face Spaces Docker
+hosting needs a PRO subscription, so it is not used either. The backend host is chosen by the account owner; the
+image runs on any Docker host, and `docker-compose.yml` runs it locally with bundled Qdrant and SQLite.
 
 Backend env (set as secrets on the host): `OPENROUTER_API_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`
 (create with `scripts/set_admin_password.sh`), `INTERNAL_SIGNING_KEY` (>=32 chars). Optional: `GITHUB_TOKEN`
-(public repos work without it at 60 requests/hour). Everything else is in `render.yaml`.
+(public repos work without it at 60 requests/hour). The full env list is in `.env.example`.
 
 ## Streamlit Community Cloud (frontend)
 1. https://share.streamlit.io -> Create app -> repo `rishabh36936/devpilot-ai`, branch `main`, main file `frontend/app.py`, Python 3.12.
