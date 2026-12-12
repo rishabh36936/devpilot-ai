@@ -172,7 +172,18 @@ class OpenRouterProvider:
         delay = retry_after if retry_after is not None else self.backoff_base_s * (2**attempt)
         await asyncio.sleep(min(delay, 20.0) + random.uniform(0, 0.25 * self.backoff_base_s))  # noqa: S311
 
-    async def _record(self, model: str, purpose: str, usage: Usage, t0: float, ok: bool, retries: int) -> None:
+    async def _record(
+        self,
+        model: str,
+        purpose: str,
+        usage: Usage,
+        t0: float,
+        ok: bool,
+        retries: int,
+        *,
+        fallback: bool = False,
+        rate_limited: int = 0,
+    ) -> None:
         with span(
             "llm.call",
             model=model,
@@ -205,6 +216,9 @@ class OpenRouterProvider:
                         int((time.monotonic() - t0) * 1000),
                         ok,
                         retries,
+                        fallback=fallback,
+                        rate_limited=rate_limited,
+                        provider="openrouter",
                     )
                 )
             except Exception as e:  # never let metrics break a call
@@ -268,7 +282,9 @@ class OpenRouterProvider:
     ) -> LLMResponse:
         errors: list[str] = []
         t0 = time.monotonic()
-        for m in self._chain(model):
+        chain0 = self._chain(model)
+        rate_limited = 0
+        for m in chain0:
             if not self.breaker.allow(m):
                 errors.append(f"{m}: circuit open")
                 continue
@@ -278,12 +294,13 @@ class OpenRouterProvider:
                 )
             except _ModelFailure as e:
                 self.breaker.failure(m)
+                rate_limited += 1 if e.status == 429 else 0
                 errors.append(f"{m}: {e}")
                 log.warning("llm_model_failed", model=m, status=e.status, error=str(e))
                 continue
             self.breaker.success(m)
             resp = self._parse(body, m, attempts)
-            chain = self._chain(model)
+            chain = chain0
             if not resp.content.strip() and not resp.tool_calls and resp.finish_reason == "length" and m != chain[-1]:
                 # Reasoning model burned the whole budget thinking: try the next model rather than wait on a retry.
                 log.warning("llm_empty_length_next_model", model=m)
@@ -300,9 +317,20 @@ class OpenRouterProvider:
                     resp = self._parse(body2, m, attempts + att2)
                 except _ModelFailure as e:
                     log.warning("llm_empty_length_retry_failed", model=m, error=str(e)[:120])
-            await self._record(resp.model, purpose, resp.usage, t0, True, attempts - 1)
+            await self._record(
+                resp.model,
+                purpose,
+                resp.usage,
+                t0,
+                True,
+                attempts - 1,
+                fallback=m != chain0[0],
+                rate_limited=rate_limited,
+            )
             return resp
-        await self._record(model or self.s.llm_model, purpose, Usage(), t0, False, 0)
+        await self._record(
+            model or self.s.llm_model, purpose, Usage(), t0, False, 0, fallback=False, rate_limited=rate_limited
+        )
         raise LLMUnavailable("All LLM models failed: " + " | ".join(errors))
 
     @staticmethod

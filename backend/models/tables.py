@@ -162,6 +162,37 @@ class LLMUsage(Base, TimestampMixin):
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     retries: Mapped[int] = mapped_column(Integer, default=0)
     trace_id: Mapped[str] = mapped_column(String(64), index=True, default="")  # joins usage to an agent run
+    provider: Mapped[str] = mapped_column(String(40), default="openrouter")  # gateway that served the call
+    fallback: Mapped[bool] = mapped_column(Boolean, default=False)  # answered by a non-primary model in the chain
+    rate_limited: Mapped[int] = mapped_column(Integer, default=0)  # HTTP 429 responses seen during this call
+
+
+class KbDocument(Base, TimestampMixin):
+    """A document in one user's knowledge base. Ownership lives here; every read and delete filters by owner_id."""
+
+    __tablename__ = "kb_documents"
+    __table_args__ = (UniqueConstraint("owner_id", "name"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(300))
+    source: Mapped[str] = mapped_column(String(10), default="upload")  # upload|url
+    source_url: Mapped[str] = mapped_column(String(1000), default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued|indexing|ready|failed
+    chunks: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class McpServer(Base, TimestampMixin):
+    """An MCP server a user connected. Only its owner can list, call or remove it."""
+
+    __tablename__ = "mcp_servers"
+    __table_args__ = (UniqueConstraint("owner_id", "url"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(String(32), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    url: Mapped[str] = mapped_column(String(500))
 
 
 class Memory(Base, TimestampMixin):

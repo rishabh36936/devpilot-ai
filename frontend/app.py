@@ -26,7 +26,6 @@ _ICONS = {
     "Repository Explorer": ":material/folder_open:",
     "Code Graph": ":material/account_tree:",
     "RAG Knowledge Base": ":material/menu_book:",
-    "Documents": ":material/description:",
     "Bug Investigation": ":material/bug_report:",
     "Code Review": ":material/rate_review:",
     "CI/CD Intelligence": ":material/rocket_launch:",
@@ -44,7 +43,6 @@ PAGES = {
         st.Page("pages/repo_explorer.py", title="Repository Explorer", icon=_ICONS["Repository Explorer"]),
         st.Page("pages/code_graph.py", title="Code Graph", icon=_ICONS["Code Graph"]),
         st.Page("pages/knowledge_base.py", title="RAG Knowledge Base", icon=_ICONS["RAG Knowledge Base"]),
-        st.Page("pages/documents.py", title="Documents", icon=_ICONS["Documents"]),
     ],
     "Engineering": [
         st.Page("pages/bug_investigation.py", title="Bug Investigation", icon=_ICONS["Bug Investigation"]),

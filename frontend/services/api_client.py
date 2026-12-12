@@ -281,6 +281,62 @@ class ApiClient:
             "POST", "/mcp/call", json_body={"repo": repo, "tool": tool, "arguments": arguments}, timeout=120
         )
 
+    # -- per-user knowledge base (/kb/me) ------------------------------------------------
+    def my_documents(self) -> list[dict]:
+        return self.request("GET", "/kb/me/documents")["documents"]
+
+    def my_document_upload(self, name: str, data: bytes) -> dict:
+        try:
+            r = httpx.post(
+                f"{self.base_url}/api/v1/kb/me/documents",
+                headers=self._headers(),
+                files={"file": (name, data)},
+                timeout=max(self._timeout, 120.0),
+            )
+        except httpx.HTTPError as e:
+            raise ApiError(0, "unreachable", f"{type(e).__name__}: {e}") from e
+        self._raise(r)
+        return r.json()
+
+    def my_document_url(self, url: str) -> dict:
+        return self.request("POST", "/kb/me/documents/url", json_body={"url": url}, timeout=120)
+
+    def my_document_retry(self, doc_id: str) -> dict:
+        return self.request("POST", f"/kb/me/documents/{doc_id}/retry", timeout=120)
+
+    def my_document_delete(self, doc_id: str) -> dict:
+        return self.request("DELETE", f"/kb/me/documents/{doc_id}")
+
+    def my_search(self, query: str, k: int = 6) -> dict:
+        return self.request("POST", "/kb/me/search", json_body={"query": query, "k": k}, timeout=120)
+
+    # -- MCP servers and usage dashboard ---------------------------------------------------
+    def mcp_servers(self) -> list[dict]:
+        return self.request("GET", "/mcp/servers")["servers"]
+
+    def mcp_connect(self, name: str, url: str) -> dict:
+        return self.request("POST", "/mcp/servers", json_body={"name": name, "url": url}, timeout=60)
+
+    def mcp_remove(self, server_id: str) -> dict:
+        return self.request("DELETE", f"/mcp/servers/{server_id}")
+
+    def mcp_server_tools(self, server_id: str) -> dict:
+        return self.request("GET", f"/mcp/servers/{server_id}/tools", timeout=60)
+
+    def mcp_server_call(self, server_id: str, tool: str, arguments: dict, repo: str = "") -> dict:
+        return self.request(
+            "POST",
+            f"/mcp/servers/{server_id}/call",
+            json_body={"tool": tool, "arguments": arguments, "repo": repo},
+            timeout=120,
+        )
+
+    def mcp_call_log(self, limit: int = 50) -> list[dict]:
+        return self.request("GET", "/mcp/servers/calls/log", params={"limit": limit})["calls"]
+
+    def usage_dashboard(self, days: int = 14, scope: str = "me") -> dict:
+        return self.request("GET", "/usage/dashboard", params={"days": days, "scope": scope})
+
     # -- conversations / memory -------------------------------------------------------------
     def conversations(self) -> list[dict]:
         return self.request("GET", "/chat/conversations")
