@@ -1,7 +1,8 @@
 // Thin client for the DocPilot API. The bearer token lives in localStorage. No provider key reaches the browser.
+import { API_BASE } from "./base";
 import type { DocumentRow, HistoryItem, IngestResult, Stats, ToolSpec } from "./types";
 
-const BASE = "/api/v1";
+const BASE = `${API_BASE}/api/v1`;
 const TOKEN_KEY = "docpilot.token";
 
 export class ApiError extends Error {

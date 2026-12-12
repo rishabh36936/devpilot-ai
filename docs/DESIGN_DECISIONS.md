@@ -2,9 +2,11 @@
 
 Each decision lists the evidence in the repo it rests on. Where the brief and the repo disagree, the decision says which one wins.
 
-## 1. Frontend: Streamlit only
-- The brief and PROGRESS.md name Streamlit as the platform UI. The React app in web/ is not wired to the platform.
-- Decision: Streamlit is the only UI. web/ is retired once the Streamlit Documents page (frontend/pages/documents.py) covers its upload, library and grounded-ask features. Then web/ and the backend /app mount are deleted in one commit.
+## 1. Frontend and hosting (revised 2026-12-12 by the user's choice of option 2)
+- The user chose: the React app in web/ is deployed on Vercel. The backend runs on a Docker host with persistent disk.
+- Why not Streamlit on Vercel: Vercel has no official Streamlit support (see docs/deployment.md). Streamlit stays in the repo for local use and is not deployed. The earlier plan put Streamlit on Streamlit Community Cloud; the user has not said whether that stays.
+- web/ therefore is NOT retired. Its API base is set at build time with VITE_API_BASE (web/src/api/base.ts). The backend allows the Vercel origin through CORS_ORIGINS, verified with a preflight check.
+- Known gap: the React app covers the chat, knowledge base, overview, tools, history and settings views only. The Streamlit app has the 12 pages from the brief. Pages missing from the React app need building before the brief is met.
 
 ## 2. Navigation: exactly the 12 pages from the brief
 - Today frontend/app.py lists 13 pages, including a separate Documents page.

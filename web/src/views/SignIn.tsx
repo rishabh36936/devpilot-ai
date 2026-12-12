@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { session } from "../api/client";
+import { API_BASE } from "../api/base";
 
 interface SignInProps {
   onSignedIn: () => void;
@@ -17,7 +18,7 @@ export function SignIn({ onSignedIn }: SignInProps) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/auth/dev-login", {
+      const res = await fetch(`${API_BASE}/api/v1/auth/dev-login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), role }),

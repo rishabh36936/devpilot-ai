@@ -1,6 +1,7 @@
 // Streams one question through POST /kb/ask. The backend sends Server-Sent Events: "event: <type>" then "data: <json>".
 import type { AskEvent } from "./types";
 import { ApiError, session } from "./client";
+import { API_BASE } from "./base";
 
 export async function askStream(
   question: string,
@@ -10,7 +11,7 @@ export async function askStream(
   const token = session.get();
   let res: Response;
   try {
-    res = await fetch("/api/v1/kb/ask", {
+    res = await fetch(`${API_BASE}/api/v1/kb/ask`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

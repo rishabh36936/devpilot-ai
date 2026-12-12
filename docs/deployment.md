@@ -31,6 +31,17 @@ Backend env (set as secrets on the host): `OPENROUTER_API_KEY`, `ADMIN_USERNAME`
    sign-in, paste the `[auth]` block from `.streamlit/secrets.toml.example`.
 3. Sign in with the admin username and the password whose hash you set on the backend.
 
+## React web app on Vercel (chosen 2026-12-12)
+Vercel hosts the static React app in `web/`. The backend stays on a Docker host (see above).
+1. Vercel dashboard -> Add New Project -> import this repo. Set **Root Directory** to `web`. Framework preset: Vite
+   (`web/vercel.json` sets the build command `npm run build`, output `dist`, and the SPA rewrite).
+2. Environment Variables (Production): `VITE_API_BASE=https://<your-backend-host>` (public HTTPS, no trailing slash).
+   Do not put any provider key here; the browser must not hold secrets.
+3. On the backend host set `CORS_ORIGINS=https://<your-vercel-app>.vercel.app` (comma-separated if several).
+   Verified locally: the allowed origin gets `Access-Control-Allow-Origin`; another origin gets no header.
+4. Sign in with dev login (`AUTH_MODE=dev`) until Google OIDC is configured.
+Deploying from the Vercel side needs your Vercel account; nothing has been deployed yet.
+
 ## Free-tier limits
 Free hosts sleep when idle (first request ~1 minute). SQLite and Qdrant live on the container disk, so chat history
 and indexed repositories reset when the container restarts; re-indexing a small repo takes about a minute. For
