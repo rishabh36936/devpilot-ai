@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from backend import __version__
+from backend.api import analysis as analysis_api
 from backend.api import auth as auth_api
 from backend.api import kb_user as kb_user_api
 from backend.api import mcp_user as mcp_user_api
@@ -171,6 +172,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(mcp_user_api.router, prefix="/api/v1")
     app.include_router(usage_api.router, prefix="/api/v1")
     app.include_router(settings_history.router, prefix="/api/v1")
+    app.include_router(analysis_api.router, prefix="/api/v1")
     if settings.auth_mode == "dev":
         app.include_router(auth_api.build_dev_router(), prefix="/api/v1")
     if settings.admin_username:

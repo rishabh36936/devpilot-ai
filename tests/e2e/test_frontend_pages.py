@@ -85,8 +85,8 @@ def test_key_widgets_present(frontend_env):
     chat = login(page("chat"), "w-chat@example.com", "DEVELOPER")
     assert chat.chat_input and any(b.label == "New conversation" for b in chat.sidebar.button)
     bug = login(page("bug_investigation"), "w-bug@example.com", "DEVELOPER")
-    assert {t.label for t in bug.text_area} >= {"What is going wrong?", "Stack trace (optional)"}
-    assert any(b.label == "Investigate" and b.disabled for b in bug.button)  # disabled until repo + description exist
+    assert not bug.exception
+    assert any("Connect and index a repository" in i.value for i in bug.info)  # no repo: scan and trace are gated
     hist = login(page("history"), "w-hist@example.com", "DEVELOPER")
     assert {t.label for t in hist.tabs} == {"Conversations", "Long-term memory"}
 
