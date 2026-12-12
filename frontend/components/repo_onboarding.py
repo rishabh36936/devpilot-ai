@@ -30,6 +30,7 @@ def connect_and_index(api: ApiClient, ref: str) -> str:
     name, branch = repo["full_name"], repo["default_branch"]
     stt = api.index_status(name, branch)
     st.session_state["repo"] = name
+    st.session_state["repo_want"] = name  # the sidebar selectbox keeps its own widget value; repo_picker applies this
     st.session_state["branch"], st.session_state["branch_for"] = branch, name
     if stt["indexed_commit"] and not stt["stale"]:
         st.session_state.pop("index_job", None)

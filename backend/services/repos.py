@@ -122,6 +122,16 @@ async def index_info(db: AsyncSession, repo: Repository, branch: str) -> dict[st
     except Exception:  # noqa: S110
         pass
     indexed = last.commit_sha if last else ""
+    if indexed:
+        # A finished run is not enough: after an embedding provider/collection switch the vectors can be gone.
+        # Report "not indexed" so chat shows the reindex action instead of answering "no matches" silently.
+        try:
+            from backend.rag.store import Filters
+
+            if int(await get_container().store.count(Filters(repo=repo.full_name, branch=branch))) == 0:
+                indexed = ""
+        except Exception:  # noqa: S110  (status must still render if the vector store is unreachable)
+            pass
     return {
         "branch": branch,
         "indexed_commit": indexed,

@@ -76,7 +76,7 @@ def _sidebar_history(sess: Any) -> None:
 
 def _message_actions(m: dict[str, Any], idx: int, is_last: bool) -> None:
     """Copy / feedback / regenerate row under an assistant message."""
-    c1, c2, c3, _ = st.columns([1.1, 1.3, 1.6, 6])
+    c1, c2, c3, c4, _ = st.columns([1.1, 1.3, 1.6, 1.8, 5])
     with c1:
         copy_button(m["content"], f"m{idx}")
     with c2:
@@ -87,6 +87,15 @@ def _message_actions(m: dict[str, Any], idx: int, is_last: bool) -> None:
         if last_user:
             st.session_state["msgs"].remove(last_user)
             st.session_state["retry_prompt"] = last_user["content"]
+        st.rerun()
+    if is_last and c4.button("Edit & resend", key=f"edit_{idx}"):
+        turn = max(0, idx - 1)
+        while turn >= 0 and st.session_state["msgs"][turn].get("role") != "user":
+            turn -= 1
+        if turn >= 0:
+            edit_text = st.session_state["msgs"][turn].get("content", "")
+            del st.session_state["msgs"][turn : idx + 1]
+            st.session_state["retry_prompt"] = edit_text
         st.rerun()
 
 
@@ -137,8 +146,15 @@ def render() -> None:
         with st.chat_message(m["role"]):
             st.markdown(m["content"])
             if m["role"] == "assistant":
+                notes = m.get("notes") or {}
+                if notes.get("error"):
+                    st.warning(notes["error"])
+                for f in notes.get("security") or []:
+                    st.warning(f"🛡️ {f}")
                 render_citations(m.get("citations", []), scope=f"m{i}")
                 render_run_chips(m.get("meta"))
+                if notes.get("approvals"):
+                    render_approvals(sess.api, notes["approvals"], sess.is_at_least("DEVELOPER"))
                 _message_actions(m, i, is_last=i == len(msgs) - 1)
     if msgs and msgs[-1]["role"] == "assistant":
         ups = follow_ups(msgs[-1]["content"], repo)
@@ -222,11 +238,13 @@ def render() -> None:
             )
         st.session_state["conv_id"] = out["conversation_id"] or st.session_state.get("conv_id")
         if out["text"]:
+            notes = {"error": out["error"], "security": out["security"], "approvals": out["approvals"]}
             st.session_state["msgs"].append(
-                {"role": "assistant", "content": out["text"], "citations": out["citations"], "meta": out["meta"]}
+                {"role": "assistant", "content": out["text"], "citations": out["citations"], "meta": out["meta"], "notes": notes}
             )
-        if out["text"] and not (out["approvals"] or out["security"] or out["error"]):
-            st.rerun()  # redraw from state so the new answer gets its action row, follow-ups and history entry
+            # Always redraw from state, even after a warning or a model error: the action row (Regenerate,
+            # Edit & resend, copy), follow-ups, export and the history entry only exist for stored messages.
+            st.rerun()
         render_approvals(sess.api, out["approvals"], sess.is_at_least("DEVELOPER"))
         if out["error"] and not out["text"]:
             if st.button("Retry", key="retry_btn"):

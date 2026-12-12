@@ -28,7 +28,7 @@ def brand_lockup() -> None:
     st.markdown(
         "<div class='dp-brand-lockup dp-hoverable' tabindex='0' role='img' aria-label='DevPilot AI'>"
         f"<span class='dp-mark'>{svg}</span>"
-        "<div class='dp-wordmark'><b>DevPilot AI</b><small>Aurora Forge</small></div></div>",
+        "<div class='dp-wordmark'><b>DevPilot AI</b><small>Code intelligence</small></div></div>",
         unsafe_allow_html=True,
     )
 
