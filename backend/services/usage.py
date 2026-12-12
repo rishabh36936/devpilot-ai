@@ -96,3 +96,83 @@ async def summary(db: AsyncSession, settings: Settings, *, user_id: str | None, 
         },
         "models": {"standard": settings.llm_model, "fast": settings.llm_fast_model},
     }
+
+
+def _vendor(model: str) -> str:
+    """Model vendor from the OpenRouter id prefix, e.g. 'openai/gpt-oss-20b' -> 'openai'."""
+    return model.split("/", 1)[0] if "/" in model else "unknown"
+
+
+def _p95(values: list[int]) -> int:
+    if not values:
+        return 0
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, round(0.95 * (len(ordered) - 1)))]
+
+
+async def dashboard(
+    db: AsyncSession,
+    settings: Settings,
+    *,
+    user_id: str | None,
+    days: int = 14,
+    user_emails: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Real rollups from llm_usage. user_id=None means every user (admin scope).
+
+    Cost is an estimate from the static price table; `:free` models are $0. A figure with no rows behind it is
+    zero, never invented. The free-tier warning only appears when a daily token budget is configured.
+    """
+    days = max(1, min(days, 90))
+    since = datetime.now(UTC) - timedelta(days=days)
+    q = select(LLMUsage).where(LLMUsage.created_at >= since)
+    if user_id:
+        q = q.where(LLMUsage.user_id == user_id)
+    rows = (await db.execute(q.order_by(LLMUsage.created_at))).scalars().all()
+
+    total = _blank()
+    by_provider: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    by_model: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    by_day: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    by_user: defaultdict[str, dict[str, Any]] = defaultdict(_blank)
+    latencies: list[int] = []
+    fallbacks = rate_limits = 0
+    for r in rows:
+        _add(total, r)
+        _add(by_provider[r.provider or "openrouter"], r)
+        _add(by_model[r.model], r)
+        _add(by_day[r.created_at.strftime("%Y-%m-%d")], r)
+        if not user_id and r.user_id:
+            _add(by_user[r.user_id], r)
+        latencies.append(r.latency_ms)
+        fallbacks += 1 if r.fallback else 0
+        rate_limits += r.rate_limited
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    used_today = by_day[today]["total_tokens"] if today in by_day else 0
+    budget = settings.llm_daily_token_budget
+    model_rows = [
+        {"model": k, "vendor": _vendor(k), "free": k.endswith(":free"), **_round(v)} for k, v in by_model.items()
+    ]
+    return {
+        "days": days,
+        "scope": "user" if user_id else "all",
+        "total": _round(total),
+        "errors": total["failed"],
+        "fallbacks": fallbacks,
+        "rate_limit_hits": rate_limits,
+        "latency_ms": {"avg": int(sum(latencies) / len(latencies)) if latencies else 0, "p95": _p95(latencies)},
+        "by_provider": [{"provider": k, **_round(v)} for k, v in by_provider.items()],
+        "by_model": sorted(model_rows, key=lambda m: -m["total_tokens"]),
+        "by_day": [{"day": k, **_round(v)} for k, v in sorted(by_day.items())],
+        "by_user": [
+            {"user_id": k, "email": (user_emails or {}).get(k, ""), **_round(v)}
+            for k, v in sorted(by_user.items(), key=lambda kv: -kv[1]["total_tokens"])
+        ],
+        "free_tier": {
+            "daily_token_budget": budget,
+            "used_today": used_today,
+            "share_used": round(used_today / budget, 4) if budget else None,
+            "near_limit": bool(budget) and used_today >= 0.8 * budget,
+        },
+    }

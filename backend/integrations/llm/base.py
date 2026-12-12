@@ -52,6 +52,9 @@ class UsageRecord:
     latency_ms: int
     ok: bool
     retries: int
+    fallback: bool = False
+    rate_limited: int = 0
+    provider: str = "openrouter"
 
 
 UsageSink = Callable[[UsageRecord], Awaitable[None]]

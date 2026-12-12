@@ -10,6 +10,7 @@ import json
 import logging
 import time
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,8 @@ def _safe_name(filename: str | None) -> str:
     name = Path(filename or "").name.strip()
     if not name or name in {".", ".."}:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A file name is required.")
+    if name.startswith("user:"):  # reserved for per-user documents (see /kb/me)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "That file name is reserved.")
     if Path(name).suffix.lower() not in SUPPORTED_SUFFIXES:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Unsupported type. Use PDF, DOCX, MD, or TXT.")
     return name
@@ -57,7 +60,8 @@ async def stats(_: Viewer) -> dict[str, Any]:
 
 @router.get("/documents")
 async def list_documents(_: Viewer) -> dict[str, Any]:
-    rows = get_kb().store.file_summaries()
+    # Per-user documents (keys prefixed "user:") belong to /kb/me and never appear in the shared library.
+    rows = [r for r in get_kb().store.file_summaries() if not r["file"].startswith("user:")]
     on_disk = {p.name for p in get_kb().docs_dir.iterdir() if p.is_file()}
     for row in rows:
         row["on_disk"] = row["file"] in on_disk
@@ -118,6 +122,9 @@ async def ask(body: AskIn, user: Viewer) -> StreamingResponse:
         started = time.perf_counter()
         try:
             retrieval = await retrieve(question, kb.store, kb.embedder)
+            # Shared-library answers must not quote another user's private documents.
+            kept = [h for h in retrieval.hits if not h.file.startswith("user:")]
+            retrieval = replace(retrieval, hits=kept, grounded=bool(kept))
         except Exception:
             log.exception("retrieval failed")
             error_final: dict[str, Any] = {

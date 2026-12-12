@@ -33,6 +33,9 @@ async def _usage_sink(rec: UsageRecord) -> None:
                 ok=rec.ok,
                 retries=rec.retries,
                 trace_id=trace_id_var.get(),
+                provider=rec.provider,
+                fallback=rec.fallback,
+                rate_limited=rec.rate_limited,
             )
         )
 

@@ -32,13 +32,19 @@ class IngestResult:
     detail: str = ""
 
 
-async def ingest_file(path: Path, store: QdrantDocStore, embedder: DenseEmbedder) -> IngestResult:
-    name = path.name
+async def ingest_file(
+    path: Path, store: QdrantDocStore, embedder: DenseEmbedder, *, key: str | None = None
+) -> IngestResult:
+    """Index one file. `key` is the store key (per-user documents use an owner-scoped key); default is the file name.
+
+    A keyed ingest skips the cross-file duplicate check: that check would reveal another owner's document names.
+    """
+    name = key or path.name
     doc_hash = content_hash(await asyncio.to_thread(path.read_bytes))
 
     if doc_hash in store.file_hashes(name):
         return IngestResult(file=name, status="unchanged", detail="already indexed with the same content")
-    other = store.file_for_hash(doc_hash)
+    other = store.file_for_hash(doc_hash) if key is None else None
     if other is not None and other != name:
         return IngestResult(file=name, status="duplicate", detail=f"same content already indexed as {other}")
 
@@ -71,7 +77,13 @@ async def ingest_file(path: Path, store: QdrantDocStore, embedder: DenseEmbedder
 
 
 def _supported_files(root: Path) -> list[Path]:
-    return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES)
+    """Shared-library files only. The per-user folder (root/users) is indexed by /kb/me under owner-scoped keys."""
+    users = root / "users"
+    return sorted(
+        p
+        for p in root.rglob("*")
+        if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES and users not in p.parents
+    )
 
 
 async def ingest_directory(root: Path, store: QdrantDocStore, embedder: DenseEmbedder) -> list[IngestResult]:
