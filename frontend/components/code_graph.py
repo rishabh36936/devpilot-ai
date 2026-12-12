@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import colorsys
 import html
+import json
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from typing import Any
@@ -14,6 +15,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from frontend.components.charts import PALETTE
+from frontend.components.citations import lang_of
 from frontend.services.api_client import ApiError
 
 # Same values as the --dp-* CSS variables in frontend/styles/theme.py (plotly cannot read CSS variables).
@@ -364,3 +366,193 @@ def render_graph(
         st.markdown("**Top external dependencies**")
         for dep in s["external"][:7]:
             st.caption(f"`{dep['name']}` x {dep['count']}")
+
+
+SYMBOL_KINDS = ["file", "class", "interface", "enum", "function", "method"]
+EDGE_KINDS = ["imports", "inherits", "implements", "calls"]
+EDGE_COLORS = {"imports": "rgba(148,163,184,0.45)", "inherits": "#2dd4bf", "implements": "#38bdf8", "calls": "#fb7185"}
+SYMBOL_DRAW_CAP = 400  # more nodes than this makes the browser chart unusable
+PLOT_EXPORT = {**PLOT_CONFIG, "toImageButtonOptions": {"format": "svg", "filename": "devpilot-code-graph"}}
+
+
+def _symbol_figure(nodes: list[dict[str, Any]], edges: list[dict[str, Any]], hl: set[str], height: int) -> go.Figure:
+    """Clustered plot of files and symbols. Customdata carries the node id so a click maps back to code."""
+    idx = {n["id"]: k for k, n in enumerate(nodes)}
+    pairs = [
+        (idx[e["source"]], idx[e["target"]], e["kind"]) for e in edges if e["source"] in idx and e["target"] in idx
+    ]
+    deg: defaultdict[int, float] = defaultdict(float)
+    for a, b, _k in pairs:
+        deg[a] += 1
+        deg[b] += 1
+    groups = [(n["path"].split("/")[0] if "/" in n["path"] else "(root)") for n in nodes]
+    pos = _clustered_layout(groups, deg, set(deg))
+    fig = go.Figure()
+    for kind in EDGE_KINDS:
+        xs: list[float | None] = []
+        ys: list[float | None] = []
+        for a, b, k in pairs:
+            if k == kind:
+                xs += [pos[a][0], pos[b][0], None]
+                ys += [pos[a][1], pos[b][1], None]
+        if xs:
+            fig.add_trace(
+                go.Scatter(
+                    x=xs,
+                    y=ys,
+                    mode="lines",
+                    line=dict(width=1, color=EDGE_COLORS[kind]),
+                    hoverinfo="skip",
+                    name=kind,
+                    legendgroup=f"e_{kind}",
+                )
+            )
+    max_deg = max(deg.values(), default=1)
+    for grp in sorted(set(groups)):
+        sel = [k for k, g in enumerate(groups) if g == grp]
+        fig.add_trace(
+            go.Scatter(
+                x=[pos[k][0] for k in sel],
+                y=[pos[k][1] for k in sel],
+                mode="markers",
+                marker=dict(
+                    size=[8 + 14 * (deg[k] / max_deg) ** 0.5 for k in sel],
+                    color=_package_color(sorted(set(groups)).index(grp)),
+                    line=dict(
+                        width=[3 if nodes[k]["id"] in hl else 0.5 for k in sel],
+                        color=[AMBER if nodes[k]["id"] in hl else PANEL for k in sel],
+                    ),
+                ),
+                customdata=[nodes[k]["id"] for k in sel],
+                hovertext=[
+                    f"<b>{nodes[k]['label']}</b><br>{nodes[k]['kind']} in {nodes[k]['path']}, line {nodes[k]['line']}"
+                    for k in sel
+                ],
+                hoverinfo="text",
+                name=grp,
+                legendgroup=f"g_{grp}",
+            )
+        )
+    xr, yr = _axis_range(np.array(list(pos))) if len(nodes) else ([-1, 1], [-1, 1])
+    fig.update_layout(
+        height=height,
+        margin=dict(l=8, r=8, t=12, b=8),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        dragmode="pan",
+        hovermode="closest",
+        xaxis=dict(visible=False, range=xr),
+        yaxis=dict(visible=False, range=yr, scaleanchor="x", scaleratio=1),
+        legend=dict(font=dict(color=TEXT, size=11), bgcolor="rgba(0,0,0,0)"),
+        hoverlabel=dict(font_size=12, bgcolor=PANEL, font_color=TEXT, bordercolor=BORDER),
+        font=dict(color=TEXT),
+    )
+    return fig
+
+
+def render_symbol_graph(sess, repo: str, branch: str, *, key: str = "sg", height: int = 620) -> None:
+    """Whole-repo code graph with filters and click-through. Nothing is fetched until the user asks."""
+    c1, _c2 = st.columns([1, 3])
+    max_files = c1.number_input("Max code files", 10, 1000, 300, 50, key=f"{key}_max")
+    if st.button("Build code graph", type="primary", key=f"{key}_build"):
+        try:
+            st.session_state[f"{key}_data"] = sess.api.explorer_graph(repo, branch, int(max_files))
+        except ApiError as e:
+            st.error(f"Could not build the code graph: {e.user_message()}")
+            return
+    data = st.session_state.get(f"{key}_data")
+    if not data:
+        st.caption("Builds from the index plus up to the max number of code files read from GitHub.")
+        return
+    stats = data["stats"]
+    f1, f2, f3 = st.columns([2, 2, 3])
+    kinds = f1.multiselect("Node types", SYMBOL_KINDS, default=SYMBOL_KINDS, key=f"{key}_kinds")
+    edge_kinds = f2.multiselect("Edge types", EDGE_KINDS, default=EDGE_KINDS, key=f"{key}_edges")
+    query = f3.text_input("Search by name", key=f"{key}_q", placeholder="highlights matching nodes")
+    shown = [n for n in data["nodes"] if n["kind"] in kinds]
+    keep = {n["id"] for n in shown}
+    edges = [e for e in data["edges"] if e["kind"] in edge_kinds and e["source"] in keep and e["target"] in keep]
+    hl = {n["id"] for n in shown if query.strip() and query.strip().lower() in n["label"].lower()}
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Code files analysed", stats["code_files_analysed"], help=f"of {stats['code_files_indexed']} indexed")
+    m2.metric("Edges shown", len(edges))
+    m3.metric("Import cycles", len(data["cycles"]))
+    m4.metric("Dead-code candidates", len(data["dead_code_candidates"]))
+    if len(shown) > SYMBOL_DRAW_CAP:
+        st.warning(f"{len(shown)} nodes match the filters. Showing the first {SYMBOL_DRAW_CAP}; narrow the node types.")
+        shown = shown[:SYMBOL_DRAW_CAP]
+        keep = {n["id"] for n in shown}
+        edges = [e for e in edges if e["source"] in keep and e["target"] in keep]
+    if stats.get("truncated"):
+        st.caption(f"Only the first {stats['max_files']} code files were analysed. Raise Max code files to see more.")
+    if not shown:
+        st.info("No nodes match the current filters.")
+    else:
+        state = st.plotly_chart(
+            _symbol_figure(shown, edges, hl, height),
+            width="stretch",
+            config=PLOT_EXPORT,
+            key=f"{key}_fig",
+            on_select="rerun",
+            selection_mode="points",
+        )
+        st.caption("Drag to pan, scroll to zoom, click a node for its code. PNG or SVG: the toolbar camera icon.")
+        pts = getattr(getattr(state, "selection", None), "points", None) or []
+        if pts and pts[0].get("customdata"):
+            _symbol_detail(sess, repo, branch, data, str(pts[0]["customdata"]))
+    _symbol_panels(sess, repo, branch, data, key)
+
+
+def _symbol_detail(sess, repo: str, branch: str, data: dict[str, Any], node_id: str) -> None:
+    """Code for a clicked node: the file's lines from its start to its end (capped), read through the file API."""
+    node = next((n for n in data["nodes"] if n["id"] == node_id), None)
+    if node is None:
+        return
+    st.markdown(f"**{node['label']}** · {node['kind']} · `{node['path']}` line {node['line']}")
+    try:
+        f = sess.api.read_file(repo, node["path"], branch)
+    except ApiError as e:
+        st.error(e.user_message())
+        return
+    if f.get("skipped"):
+        st.warning(f"Not shown: {f['skipped']}")
+        return
+    lines = f["content"].splitlines()
+    start = max(1, int(node.get("line") or 1))
+    end = min(len(lines), int(node.get("end_line") or start), start + 80)
+    st.code("\n".join(lines[start - 1 : end]), language=lang_of(node["path"]), line_numbers=True)
+
+
+def _symbol_panels(sess, repo: str, branch: str, data: dict[str, Any], key: str) -> None:
+    """Cycles, dead-code candidates, impact analysis and the JSON export."""
+    if data["cycles"]:
+        st.markdown("**Import cycles**")
+        for cyc in data["cycles"][:20]:
+            st.caption(" -> ".join(f"`{p}`" for p in cyc))
+    if data["dead_code_candidates"]:
+        st.markdown("**Dead-code candidates** (no incoming call or inheritance found; verify before deleting)")
+        st.dataframe(pd.DataFrame(data["dead_code_candidates"][:200]), hide_index=True, width="stretch")
+    files = sorted(n["path"] for n in data["nodes"] if n["kind"] == "file")
+    st.markdown("**Impact analysis**")
+    target = st.selectbox("File that would change", files, key=f"{key}_impact_file")
+    if st.button("Analyse impact", key=f"{key}_impact_go"):
+        try:
+            res = sess.api.explorer_impact(repo, branch, target)
+        except ApiError as e:
+            st.error(e.user_message())
+            res = None
+        if res and res.get("status") == "ok":
+            st.caption(f"{res['affected_files']} file(s) depend on `{target}` (depth {res['max_depth']}).")
+            st.write(", ".join(f"`{p}`" for p in res["files"][:100]) or "No dependants found in the analysed files.")
+        elif res:
+            st.info(res.get("reason", "Impact is unavailable."))
+    st.download_button(
+        "Export graph as JSON",
+        data=json.dumps(data, indent=2),
+        file_name=f"{repo.replace('/', '-')}-{branch}-graph.json",
+        mime="application/json",
+        key=f"{key}_json",
+    )
+    if data.get("skipped"):
+        with st.expander(f"{len(data['skipped'])} code file(s) not analysed"):
+            st.dataframe(pd.DataFrame(data["skipped"]), hide_index=True, width="stretch")

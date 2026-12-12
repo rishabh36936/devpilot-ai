@@ -1,47 +1,40 @@
 # Explorer and code graph: module status
 
-Branch `agent/explorer-graph` (base `devpilot-redesign` a9f3e75). This run delivered the analysis backend only.
-The two Streamlit pages and the explorer API routes are NOT done.
+Branch `agent/explorer-graph`. This document is updated as work lands; anything not listed under Done is not built.
 
-## Done (real, tested)
+## Done
 
-| Item | Where | Notes |
+| Item | Where | State |
 |---|---|---|
-| Per-file symbols, inheritance, imports, calls | `backend/services/codeintel.py` | Python via stdlib `ast` (exact). JS, TS, JSX, Java via comment and string stripped regex (approximate, no tree-sitter in repo). |
-| Whole-repo typed graph (package, file, class, interface, enum, function, method; contains, imports, inherits, implements, calls) | `backend/services/codeanalysis.py` `build_repo_graph` | Edges only when a name resolves uniquely. Ambiguous names are dropped. |
-| Import cycle detection | `codeanalysis.import_cycles` | Tarjan SCC over file import edges. |
-| Dead-code candidates | `codeanalysis.dead_code_candidates` | Candidates, not proof. Excludes dunders, tests, entry names. |
-| Impact analysis (reverse reachability) | `codeanalysis.impact_of` | Walks imports, calls and inheritance backwards. |
-| Churn and ownership from sampled commits | `backend/services/explorer_metrics.py` `hotspots` | Counts only the commits passed in. |
-| Language breakdown, security-path rules, test-path classification | `explorer_metrics.py` | Path-based heuristics. |
-| Contributors fetch | `backend/integrations/github/client.py` `get_contributors` | Calls GitHub `/repos/{o}/{n}/contributors`. Not yet exercised against a live repo. |
-| Fixture repo (Python and TS, cycle, dead code, inheritance) | `tests/fixtures/explorer_repo/` | |
-| Unit tests | `tests/unit/test_codeanalysis.py` (7), `tests/unit/test_explorer_metrics.py` (3) | All pass. |
+| Per-file symbols, inheritance, imports, calls | `backend/services/codeintel.py` | Python via `ast` (exact). JS, TS, JSX, Java via regex on comment-stripped source (approximate). |
+| Whole-repo typed graph (files, classes, interfaces, enums, functions, methods; contains, imports, inherits, implements, calls) | `backend/services/codeanalysis.py` | Calls drawn only for unique name resolution. |
+| Import cycles, dead-code candidates, impact | `codeanalysis.py` | Dead code is a candidate list, not proof. |
+| Hotspots (churn, ownership) from sampled commits | `backend/services/explorer_metrics.py` | Counts only sampled commits. |
+| Explorer routes under `/api/v1/repos/{owner}/{name}/explorer/` | `backend/api/explorer.py`, registered in `backend/main.py` | overview, graph, hotspots, contributors, signals, impact, ask (POST). Blob reads capped per request; facts cached by blob SHA. |
+| Code graph page (filters, search, click-through to code, impact, cycles, dead code, JSON export; PNG/SVG via Plotly toolbar) | `frontend/pages/code_graph.py`, `frontend/components/code_graph.py` (`render_symbol_graph`) | Import-map tab kept (`render_graph`, used by the chat page too). |
+| Explorer page tabs: Overview, History and signals, Ask about a file | `frontend/pages/repo_explorer.py` | |
+| Unit tests | `tests/unit/test_codeanalysis.py` (7), `tests/unit/test_explorer_metrics.py` (3), `tests/unit/test_explorer_api_helpers.py` (3) | |
+| Fixture repo | `tests/fixtures/explorer_repo/` | |
 
-## Missing (not built in this run)
+## Not implemented (shown in the UI as explicit states)
 
-- Explorer API routes in a new module (`backend/api/explorer.py`) and registration in `backend/main.py`. Nothing is wired to HTTP yet.
-- Dependency health (outdated and vulnerable). Planned: PyPI JSON, npm registry, OSV. Not implemented, so no data is shown.
-- Test coverage signals. Planned: parse `coverage.xml` or `lcov.info` from the index. Not implemented.
-- Issue and PR signals wiring (`GitHubClient.get_issues` and `get_pull_requests` exist; no route yet).
-- AI explanation per file and ask-about-this-file chat. Planned on `OpenRouterProvider.chat` via `container.llm`. Not implemented.
-- `frontend/pages/repo_explorer.py` rewrite. Unchanged from the base.
-- `frontend/pages/code_graph.py` and `frontend/components/code_graph.py` rewrite (zoom, search, filters, click-through, export). Unchanged; still shows the import-only graph.
-- Lazy loading of large repos, PNG/SVG/JSON export, and file content fetch for the symbol graph (needs blob reads via `GitHubClient.read_blob`, bounded and cached).
-- Streamlit AppTest on both pages, and a backend run on a spare port. Not run.
-- Java and JS method call resolution is approximate. Dynamic dispatch and re-exports are not followed.
+- Dependency health (outdated and vulnerable): UI shows "not implemented yet". No lookups exist.
+- Coverage numbers: overview reports only whether a coverage file is in the index. Percentages are not parsed.
+- Architecture summary and "where to start" guide: not generated. Overview lists entry points and manifests only.
+- Lazy loading beyond the per-request file cap: not implemented; the cap is the only bound.
+- PNG and SVG export: browser-side through the Plotly toolbar only (no server rendering; kaleido is not installed).
+- Java and JS call resolution: approximate.
 
-## Commands and results
+## Known defect (existing indexer, not changed here)
 
-```
-ruff check .                                   -> All checks passed!
-mypy backend frontend                          -> Success: no issues found in 134 source files
-pytest -q -m "not live" -p no:cacheprovider    -> 400 passed, 6 deselected, 1 warning
-pytest tests/unit/test_codeanalysis.py tests/unit/test_explorer_metrics.py tests/rag/test_codegraph.py -> 15 passed
-```
+`backend/services/indexing.py` drops a file silently when its blob fetch fails (rate limit or network), and the run still ends as `done`. Observed on `pallets/itsdangerous` with no GitHub token: 42 candidate files, 17 indexed, no Python files. Explorer views then show an incomplete repository. Needs a fix in the indexer (count and report fetch failures).
 
-## Fixes made during the run
+## Verification
 
-- Method call bodies were empty for brace-ending regex matches (the search started at the next brace). Fixed in `codeintel._parse_brace`.
-- JS import specifiers were read from comment-stripped text, which blanks string bodies. Imports now match on the raw source.
-- Python instantiation (`User()`) is recorded as a call edge, by design.
+Recorded in the sections below as each gate runs. Results from this commit:
+
+- `ruff check .` and `mypy backend frontend`: passed after the last edit (135 source files).
+- Unit tests for the new modules: 16 passed.
+- Full non-live pytest: last run before the API and page changes (400 passed); re-run required for this commit.
+- Live backend: started on port 8765 with a private SQLite database under `.devpilot_dev/`. Index run on `pallets/itsdangerous` completed with fetch failures (see defect). Explorer routes returned 200 for overview, graph (0 code files, because of the defect), and impact (path not indexed); hotspots, contributors and signals returned 429 from GitHub (anonymous rate limit, no token in this environment).
+- Streamlit AppTest on both pages: not run yet.

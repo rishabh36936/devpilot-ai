@@ -218,13 +218,16 @@ def _browse(sess, repo: str, branch: str) -> None:
         st.caption("GitHub truncated the tree listing, so very large folders may be incomplete.")
     dirs = [""] + sorted(e["path"] for e in tree["entries"] if e["type"] == "dir")
     cur = st.session_state.get("browse_path", "")
-    path = st.selectbox(
-        "Folder",
-        dirs,
-        index=dirs.index(cur) if cur in dirs else 0,
-        format_func=lambda d: d or "(root)",
-        key=f"browse_folder_{repo}@{branch}",
-    ) or ""
+    path = (
+        st.selectbox(
+            "Folder",
+            dirs,
+            index=dirs.index(cur) if cur in dirs else 0,
+            format_func=lambda d: d or "(root)",
+            key=f"browse_folder_{repo}@{branch}",
+        )
+        or ""
+    )
     st.session_state["browse_path"] = path
     query = st.text_input(
         "Search files", key=f"tree_q_{repo}@{branch}", placeholder="filter by path, e.g. test_ or .yml"
@@ -266,6 +269,94 @@ def _browse(sess, repo: str, branch: str) -> None:
         if f["imports"]:
             st.markdown("**Imports**")
             st.write(", ".join(f"`{i}`" for i in f["imports"][:25]))
+
+
+def _overview_tab(sess, repo: str, branch: str) -> None:
+    try:
+        ov = sess.api.explorer_overview(repo, branch)
+    except ApiError as e:
+        st.error(e.user_message())
+        return
+    st.caption(f"{ov['indexed_files']} indexed files on `{ov['branch']}`")
+    if ov["languages"]:
+        st.markdown("**Languages** (share of indexed bytes)")
+        st.dataframe(pd.DataFrame(ov["languages"]), hide_index=True, width="stretch")
+    st.markdown("**Entry points** (matched by common file names)")
+    st.write(", ".join(f"`{p}`" for p in ov["entry_points"]) or "None matched the common entry-point file names.")
+    st.markdown("**Declared dependencies** (names only, from manifests in the index)")
+    for path, deps in ov["declared_dependencies"].items():
+        st.caption(f"`{path}`: " + (", ".join(deps) if deps else "none parsed"))
+    t = ov["tests"]
+    st.markdown(f"**Tests:** {t['test_files']} test files, {t['source_files']} other files")
+    if ov["security_sensitive"]:
+        st.markdown("**Security-sensitive files** (matched by path rules, not by reading the code)")
+        rows = [{"path": s["path"], "why": "; ".join(s["reasons"])} for s in ov["security_sensitive"][:100]]
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    cov = ov["coverage"]
+    if cov["status"] == "reported":
+        st.caption(f"Coverage report found ({', '.join(cov['reports'])}). Percentages are not parsed yet.")
+    else:
+        st.caption(f"Coverage: unavailable. {cov['reason']}.")
+    st.info(f"Dependency health (outdated and vulnerable): not implemented yet. {ov['dependency_health']['reason']}.")
+
+
+def _history_tab(sess, repo: str, branch: str) -> None:
+    st.caption("Reads GitHub: one call per sampled commit. Churn and ownership cover only the sampled commits.")
+    sample = st.number_input("Commits to sample", 1, 50, 30, key="hs_sample")
+    if st.button("Analyse history", key="hs_go"):
+        try:
+            hs = sess.api.explorer_hotspots(repo, branch, int(sample))
+            ct = sess.api.explorer_contributors(repo)
+            sig = sess.api.explorer_signals(repo)
+        except ApiError as e:
+            st.error(e.user_message())
+            return
+        st.session_state["hs_data"] = (hs, ct, sig)
+    data = st.session_state.get("hs_data")
+    if not data:
+        return
+    hs, ct, sig = data
+    st.markdown(f"**Churn and ownership hotspots** ({hs['sampled_commits']} commits sampled)")
+    if hs["hotspots"]:
+        st.dataframe(pd.DataFrame(hs["hotspots"]), hide_index=True, width="stretch")
+    else:
+        st.caption("No file changes in the sampled commits.")
+    st.markdown("**Contributors** (GitHub contribution counts)")
+    if ct["contributors"]:
+        st.dataframe(pd.DataFrame(ct["contributors"]), hide_index=True, width="stretch")
+    else:
+        st.caption("GitHub returned no contributors for this repository.")
+    st.markdown("**Open issues and pull requests** (first 20 of each)")
+    a, b = st.columns(2)
+    a.dataframe(pd.DataFrame(sig["open_issues"]), hide_index=True, width="stretch")
+    b.dataframe(pd.DataFrame(sig["open_pull_requests"]), hide_index=True, width="stretch")
+
+
+def _ask_tab(sess, repo: str, branch: str) -> None:
+    """Explain a file, or ask about it. The file text is sent to the configured model; secrets are redacted first."""
+    try:
+        files = [f["path"] for f in sess.api.indexed_files(repo, branch)]
+    except ApiError as e:
+        st.error(e.user_message())
+        return
+    if not files:
+        st.info("Index this branch first; the file list comes from the index.")
+        return
+    path = st.selectbox("File", files, key=f"ask_file_{repo}@{branch}")
+    q = st.text_input("Question (leave empty for an explanation)", key=f"ask_q_{repo}@{branch}")
+    if st.button("Ask", type="primary", key=f"ask_go_{repo}@{branch}"):
+        try:
+            res = sess.api.explorer_ask(repo, path, branch, q)
+        except ApiError as e:
+            st.error(e.user_message())
+            return
+        if res["status"] == "ok":
+            st.markdown(res["answer"])
+            st.caption(
+                f"model {res['model'] or 'n/a'}" + (" · file truncated to 30000 characters" if res["truncated"] else "")
+            )
+        else:
+            st.info(f"Not available: {res['reason']}")
 
 
 def render() -> None:
@@ -314,6 +405,13 @@ def render() -> None:
         st.info("Analyze a repository above to see its files, languages, structure and code graph.")
         return
     _summary(sess, repo, branch, can_dev)
+    tab_o, tab_h, tab_a = st.tabs(["Overview", "History and signals", "Ask about a file"])
+    with tab_o:
+        _overview_tab(sess, repo, branch)
+    with tab_h:
+        _history_tab(sess, repo, branch)
+    with tab_a:
+        _ask_tab(sess, repo, branch)
     st.divider()
     with st.expander("Browse files", expanded=True):
         _browse(sess, repo, branch)

@@ -16,6 +16,7 @@ from sqlalchemy import text
 
 from backend import __version__
 from backend.api import auth as auth_api
+from backend.api import explorer as explorer_api
 from backend.api.router import api_router
 from backend.core.config import Settings, get_settings
 from backend.core.errors import DevPilotError
@@ -163,6 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(api_router, prefix="/api/v1")
+    app.include_router(explorer_api.router, prefix="/api/v1")
     if settings.auth_mode == "dev":
         app.include_router(auth_api.build_dev_router(), prefix="/api/v1")
     if settings.admin_username:
