@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     )
     llm_timeout_s: float = 60.0
     llm_max_retries: int = 2
+    # Groq (OpenAI-compatible). Optional second provider; models are tried after the OpenRouter free models.
+    groq_api_key: SecretStr = SecretStr("")
+    groq_models: str = "llama-3.3-70b-versatile,llama-3.1-8b-instant"
     llm_referer: str = "https://github.com/devpilot-ai"
     llm_app_title: str = "DevPilot AI"
 

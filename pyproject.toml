@@ -12,6 +12,7 @@ dependencies = [
   "pydantic-settings==2.16.4",
   "sqlalchemy[asyncio]==2.1.10",
   "alembic==1.20.1",
+  "cryptography==51.0.1",
   "asyncpg==0.32.0",
   "aiosqlite==0.22.1",
   "langgraph==1.2.25",
