@@ -167,6 +167,7 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
     )
 
     toolbox = Toolbox(c.settings)
+    mcp_error = ""
     if not prep["repo"]:
         # No repo: no MCP server is opened, but the general_knowledge agent still needs web_search.
         from backend.tools.websearch import WEB_SEARCH_TOOL
@@ -180,14 +181,7 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
             await emit("mcp_ready", {"tools": toolbox.names()})
         except Exception as e:
             log.warning("mcp_unavailable", error=f"{type(e).__name__}: {redact(str(e))[:200]}")
-            await emit(
-                "error",
-                {
-                    "agent": "mcp",
-                    "message": "The repository tool server is unavailable; answering without repository tools.",
-                    "retry": True,
-                },
-            )
+            mcp_error = "Repository tool server unavailable; repository-specific claims are not grounded."
 
     ctx = RunContext(
         llm=c.llm,
@@ -217,7 +211,7 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
         "notes": [],
         "evidence": [],
         "tool_trace": [],
-        "errors": [],
+        "errors": [mcp_error] if mcp_error else [],
         "approvals": [],
     }
 
@@ -262,6 +256,12 @@ async def _stream_inner(req: ChatIn, prep: dict[str, Any], is_disconnected: Any)
         return
 
     answer = final.get("final_answer", "")
+    if mcp_error and answer:
+        answer = (
+            answer.rstrip()
+            + "\n\n**Evidence status:** The repository tool server was unavailable for this run, so repository-specific "
+            "claims should be verified from the indexed source before relying on them."
+        )
     cites = final.get("citations", [])
     ms = int((time.monotonic() - t0) * 1000)
     meta = {

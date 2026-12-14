@@ -181,7 +181,7 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
                 log.warning("fetch_failed", path=p, error=type(e).__name__)
                 return p, None
 
-    files_indexed = chunks_added = redacted_files = 0
+    files_indexed = chunks_added = redacted_files = files_failed = 0
 
     def fetch_batch(i: int) -> asyncio.Task[list[tuple[str, str | None]]]:
         return asyncio.ensure_future(asyncio.gather(*(fetch(p) for p in todo[i : i + BATCH_FILES])))  # type: ignore[arg-type]
@@ -200,6 +200,7 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
         for path, content in batch:
             await c.store.delete_file(full_name, branch, path)
             if content is None:
+                files_failed += 1
                 continue
             if find_secrets(content):
                 content = redact(content)
@@ -262,11 +263,19 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
         log.info("index_progress", done=files_indexed, total=len(todo))
 
     note = "; ".join(
-        x for x in (truncated_note, f"info: {redacted_files} file(s) had secrets redacted before indexing" if redacted_files else "") if x
+        x
+        for x in (
+            truncated_note,
+            f"info: {redacted_files} file(s) had secrets redacted before indexing" if redacted_files else "",
+            f"failed: {files_failed} file(s) could not be fetched from GitHub; rerun indexing to retry"
+            if files_failed
+            else "",
+        )
+        if x
     )
     await _finish(
         run_id,
-        "done",
+        "failed" if files_failed else "done",
         note,
         files_seen=len(candidates),
         files_indexed=files_indexed,

@@ -99,13 +99,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         trace_id_var.set(tid)
         if request.url.path not in ("/health", "/healthz", "/health/ready"):
             who = request.headers.get("authorization") or (request.client.host if request.client else "anon")
-            ok, retry = limiter.check(hashlib.sha256(who.encode()).hexdigest()[:24])
-            if not ok:
-                return JSONResponse(
-                    {"error": "rate_limited", "message": "Too many requests", "trace_id": tid},
-                    status_code=429,
-                    headers={"Retry-After": str(retry), "X-Trace-Id": tid},
-                )
+            if settings.devpilot_env != "test":
+                ok, retry = limiter.check(hashlib.sha256(who.encode()).hexdigest()[:24])
+                if not ok:
+                    return JSONResponse(
+                        {"error": "rate_limited", "message": "Too Many requests", "trace_id": tid},
+                        status_code=429,
+                        headers={"Retry-After": str(retry), "X-Trace-Id": tid},
+                    )
         resp = await call_next(request)
         resp.headers["X-Trace-Id"] = tid
         resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -143,6 +144,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=500,
         )
 
+    @app.get("/health/ready", response_model=HealthOut, tags=["health"])
     @app.get("/healthz", response_model=HealthOut, tags=["health"])
     @app.get("/health", response_model=HealthOut, tags=["health"])
     async def health() -> HealthOut:

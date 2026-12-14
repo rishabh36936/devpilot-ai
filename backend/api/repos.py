@@ -33,6 +33,11 @@ async def _browse_repo(db: DB, user: Any, owner: str, name: str) -> Any:
     try:
         return await repo_svc.assert_repo_access(db, user, full_name)
     except PermissionDenied:
+        row = (
+            await db.execute(select(Repository).where(Repository.full_name == full_name))
+        ).scalar_one_or_none()
+        if row is not None and row.private:
+            raise PermissionDenied("no access to this repository") from None
         try:
             meta = await get_container().github.get_repository(full_name)  # owner allowlist + token visibility
         except NotFound:
