@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -88,6 +88,7 @@ class Settings(BaseSettings):
     sparse_model: str = "Qdrant/bm25"
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     fastembed_cache_dir: str = ""
+    fastembed_batch_size: int = Field(default=64, ge=1, le=256)
 
     # --- document knowledge base (spec 002) --------------------------------
     # Chroma persists on the backend host disk. Uploaded files are stored under docs_dir.

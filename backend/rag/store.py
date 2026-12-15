@@ -12,6 +12,7 @@ from backend.core.config import Settings
 
 NS = uuid.UUID("6f1c3a52-9d0e-4d58-8b8e-3b1d9a7f0c11")
 DENSE, SPARSE = "dense", "bm25"
+UPSERT_BATCH_SIZE = 256
 
 
 def point_id(repo: str, branch: str, path: str, idx: int) -> str:
@@ -91,10 +92,17 @@ class VectorStore:
             )
             for i, d, s, p in zip(ids, dense, sparse, payloads, strict=True)
         ]
-        for k in range(0, len(pts), 64):
-            await self.client.upsert(self.collection, pts[k : k + 64], wait=True)
+        for k in range(0, len(pts), UPSERT_BATCH_SIZE):
+            await self.client.upsert(self.collection, pts[k : k + UPSERT_BATCH_SIZE], wait=True)
 
     async def delete_file(self, repo: str, branch: str, path: str) -> None:
+        await self.delete_files(repo, branch, [path])
+
+    async def delete_files(self, repo: str, branch: str, paths: list[str]) -> None:
+        """Delete points for a set of exact paths with one scoped Qdrant request."""
+        paths = sorted(set(paths))
+        if not paths:
+            return
         await self.ensure()
         await self.client.delete(
             self.collection,
@@ -103,7 +111,7 @@ class VectorStore:
                     must=[
                         models.FieldCondition(key="repo", match=models.MatchValue(value=repo)),
                         models.FieldCondition(key="branch", match=models.MatchValue(value=branch)),
-                        models.FieldCondition(key="path", match=models.MatchValue(value=path)),
+                        models.FieldCondition(key="path", match=models.MatchAny(any=paths)),
                     ]
                 )
             ),

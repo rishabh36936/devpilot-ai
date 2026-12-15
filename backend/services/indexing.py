@@ -161,9 +161,8 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
         skipped=skipped,
     )
 
-    for p in removed:
-        await c.store.delete_file(full_name, branch, p)
     if removed:
+        await c.store.delete_files(full_name, branch, removed)
         async with session_scope() as db:
             await db.execute(
                 delete(IndexedFile).where(
@@ -192,13 +191,13 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
         batch = await nxt
         # prefetch the next batch from GitHub while this one is parsed/embedded/upserted
         nxt = fetch_batch(i + BATCH_FILES) if i + BATCH_FILES < len(todo) else None
+        await c.store.delete_files(full_name, branch, [p for p, _ in batch])
         ids: list[str] = []
         payloads: list[dict[str, Any]] = []
         texts: list[str] = []
         sparse_texts: list[str] = []
         file_rows: list[IndexedFile] = []
         for path, content in batch:
-            await c.store.delete_file(full_name, branch, path)
             if content is None:
                 files_failed += 1
                 continue
@@ -247,13 +246,15 @@ async def run_index(c: Container, run_id: str) -> IndexRun:
             )
             await c.store.upsert(ids, dense, sparse, payloads)
         async with session_scope() as db:
-            for fr in file_rows:
+            if file_rows:
                 await db.execute(
                     delete(IndexedFile).where(
-                        IndexedFile.repo_id == fr.repo_id, IndexedFile.branch == branch, IndexedFile.path == fr.path
+                        IndexedFile.repo_id == repo.id,
+                        IndexedFile.branch == branch,
+                        IndexedFile.path.in_([fr.path for fr in file_rows]),
                     )
                 )
-                db.add(fr)
+                db.add_all(file_rows)
             run = await db.get(IndexRun, run_id)
             assert run is not None
             run.files_indexed = files_indexed = files_indexed + len(file_rows)

@@ -55,10 +55,11 @@ class FastEmbedDense:
         kw: dict[str, Any] = {"cache_dir": settings.fastembed_cache_dir} if settings.fastembed_cache_dir else {}
         self._m = TextEmbedding(settings.embedding_model, **kw)
         self.dim = settings.embedding_dim
+        self.batch_size = settings.fastembed_batch_size
 
     def _doc(self, texts: list[str]) -> list[list[float]]:
         with _lock:
-            return [v.tolist() for v in self._m.passage_embed(_cap(texts), batch_size=16)]
+            return [v.tolist() for v in self._m.passage_embed(_cap(texts), batch_size=self.batch_size)]
 
     def _q(self, text: str) -> list[float]:
         with _lock:
