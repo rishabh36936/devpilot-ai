@@ -133,7 +133,8 @@ def graph_figure(g: dict[str, Any], height: int = 640, highlight: tuple[str, ...
     is_pkg = g.get("level") == "package"
     hl = set(highlight)
     rank = {k: r for r, k in enumerate(sorted(range(len(nodes)), key=lambda k: -deg[k]))}
-    max_deg = max(deg.values(), default=1)
+    # A cached/legacy graph may contain zero-weight edges. Keep marker scaling defined for that input.
+    max_deg = max(0.0, max(deg.values(), default=0.0)) or 1.0
     count = Counter(groups)
     order = sorted(count, key=lambda grp: (-count[grp], grp))
     color = {grp: _package_color(i) for i, grp in enumerate(order)}
