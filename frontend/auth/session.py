@@ -182,6 +182,9 @@ def require_session() -> Session:
             st.session_state.pop("dev_token", None)
             st.session_state.pop("admin_token", None)
             st.warning(e.user_message())
+            if auth_mode() == "oidc" and getattr(st.user, "is_logged_in", False):
+                if st.button("Sign out and sign in again", key="invalid_session_signout"):
+                    logout()
             _login_screen()
         else:
             st.error(e.user_message())
